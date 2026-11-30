@@ -8,7 +8,7 @@ org; the website that shows race results is a separate repo there.
 | `firmware/` | Sensors, light tree, remote, timer, race DB (`firmware`, `tree_test`) | BeaglePlay only (needs libgpiod v2) |
 | `gui/`      | Qt 6 / QML touchscreen app                              | Mac, Windows, board  |
 | `common/`   | Shared headers (`protocol.h`)                           | everywhere           |
-| `nano/`     | Arduino Nano Every sketches: sensor node, base station, radio range test | PlatformIO |
+| `nano/`     | Arduino Nano sketches: sensor node, base station, light tree node, radio range test | PlatformIO |
 | `scripts/`  | `setup.sh`, `build.sh`, `update.sh` for the board        | board                |
 | `systemd/`  | Services that start firmware + GUI on boot              | board                |
 | `tests/`    | Unit tests for the firmware logic (fake hardware)       | Mac, Linux           |
@@ -127,8 +127,8 @@ Settings → Restart restarts the firmware and GUI services (a few seconds), for
 ### Sensor radio (Nano Every + nRF24)
 
 The sensors aren't wired to the BeaglePlay: they connect to a **sensor node** (a Nano Every with an
-nRF24L01+ PA/LNA radio, on battery). It sends every sensor change to a **base station** (a second
-Nano Every + radio) on USB to the BeaglePlay. The light tree is still on the BeaglePlay's GPIO.
+nRF24L01+ PA/LNA radio, on battery). It sends every sensor change to a **base station** (a regular
+Arduino Nano + radio) on USB to the BeaglePlay. The light tree is still on the BeaglePlay's GPIO.
 
 ```
 sensor node --2.4 GHz--> base station --USB--> BeaglePlay  (/dev/ruff-radio)

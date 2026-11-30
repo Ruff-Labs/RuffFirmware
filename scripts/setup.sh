@@ -34,9 +34,14 @@ ENV
     echo "Edit /etc/ruff/firmware.env to enable Supabase upload"
 fi
 
-# The base station (an Arduino Nano Every on USB) always appears as /dev/ruff-radio,
-# whatever ttyACM number it gets. Plug in only the base station: the sensor node runs on battery.
+# The base station (a regular Arduino Nano on USB) always appears as /dev/ruff-radio,
+# whatever ttyUSB number it gets. Plug in only the base station: the sensor node runs on battery.
+# Its USB chip depends on the board: FTDI (genuine Nano) or CH340 (most clones). The Nano Every
+# line is kept in case an Every is used again. A clone's CH340 ID is shared by other USB-serial
+# adapters, so don't leave another one plugged into the BeaglePlay.
 sudo tee /etc/udev/rules.d/99-ruff-radio.rules >/dev/null <<'UDEV'
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", SYMLINK+="ruff-radio"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", SYMLINK+="ruff-radio"
 SUBSYSTEM=="tty", ATTRS{idVendor}=="2341", ATTRS{idProduct}=="0058", SYMLINK+="ruff-radio"
 UDEV
 sudo udevadm control --reload-rules
