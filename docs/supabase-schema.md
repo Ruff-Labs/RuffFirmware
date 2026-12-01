@@ -6,6 +6,8 @@ same rows to Supabase from `firmware/src/database/SupabaseSync.cpp`.
 The real migration lives in the website repo (Ruff-Labs org). This file is a copy so firmware
 work doesn't need that repo. **If you change one, change the other.**
 
+Setting up a project and the board from scratch: [supabase-setup.md](supabase-setup.md).
+
 ## Table
 
 ```sql

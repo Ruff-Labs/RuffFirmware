@@ -11,6 +11,9 @@ environment in `platformio.ini`, and each environment builds only its own folder
 | `tree_node`    | Nano driving the light tree         | `src/tree_node/`    |
 | `radio_test`   | Two Nanos, for a range test         | `src/radio_test/`   |
 
+`sensor_node_test`, `base_station_test` and `tree_node_test` build the same sketches with extra
+printouts for the bench (see [Test builds](#test-builds)). Flash the regular build again before a race.
+
 ## One-time setup
 
 1. Install PlatformIO: the VS Code extension, or `pip install platformio` for the `pio` command.
@@ -35,8 +38,11 @@ over the radio to the base station.
 
 ```sh
 pio run -e sensor_node -t upload
-pio device monitor        # optional: prints every edge while USB is plugged in
+pio device monitor        # optional: `status` and `help` commands
 ```
+
+To see every sensor edge the moment it happens (no base station needed), flash
+`sensor_node_test` instead.
 
 Wiring:
 
@@ -81,8 +87,13 @@ pio run -e base_station -t upload
 
 ## Light tree node
 
-The Nano that drives the light tree through two 74HC595 boards (A and B), then MOSFETs, then
-CAT5 to the tree. For now it takes commands over USB serial and has no radio.
+The Nano Every that drives the light tree through two 74HC595 boards (A and B), then MOSFETs,
+then CAT5 to the tree. It has its own nRF24 radio and runs on its own power supply.
+
+The BeaglePlay runs the start sequence. Every light change comes over the radio (through the base
+station) as one packet holding the state of both boards, and the node latches both boards at
+once, so the two greens come on at the same instant. Every 200 ms the node reports what it's
+showing, and the BeaglePlay sends the state again if it doesn't match.
 
 ```sh
 pio run -e tree_node -t upload
@@ -98,8 +109,10 @@ Wiring:
 | D5       | Clock, both boards               |
 | D6       | Latch, both boards               |
 | 5V / GND | J3 pin 2 / pin 1, both boards    |
+| D9/D10   | Radio CE / CSN                   |
+| D11-13   | Radio SPI (MOSI/MISO/SCK)        |
 
-Serial commands (type them in the monitor and press Enter):
+Serial commands (type them in the monitor and press Enter; any build):
 
 | Command              | Does                                                   |
 |----------------------|--------------------------------------------------------|
@@ -107,10 +120,27 @@ Serial commands (type them in the monitor and press Enter):
 | `list`               | Prints the light numbers and names                     |
 | `on <n>` / `off <n>` | Turns light `n` (1-12) on or off                       |
 | `all on` / `all off` | Turns every light on or off                            |
+| `status`             | Radio state and what the tree is showing               |
 
-After flashing, run `test` first to check the mapping. If every light is inverted (on when it
-should be off), set `ACTIVE_LOW = true` in `src/tree_node/main.cpp`. If a light is in the wrong
-place, change its board or bit in the `LIGHTS` table there.
+With the BeaglePlay running, a light you switch by hand is put back within about 200 ms, so stop
+the firmware (`sudo systemctl stop firmware`) when testing lights by hand.
+
+After flashing, run `test` first to check the mapping. `ACTIVE_LOW = true` in
+`src/tree_node/main.cpp` (output low = light on) is the default. If every light is inverted, set
+it to `false`. If a light is in the wrong place, change its board or bit in
+`include/tree_lights.h`. The BeaglePlay uses the same file, so rebuild the firmware too.
+
+## Test builds
+
+| Build | Typed commands (any build) | Test build adds |
+|---|---|---|
+| `tree_node_test` | `on/off <1-12>`, `all on/off`, `test`, `list`, `status` | every light packet received, plus radio stats every 2 s |
+| `sensor_node_test` | `status`, `help` | every sensor edge the moment it happens, plus radio stats |
+| `base_station_test` | none (its USB carries binary frames) | readable text and the commands `lights <a> <b>`, `ping`, `status`, so a laptop stands in for the BeaglePlay |
+
+Testing the tree with only a laptop: flash `base_station_test` on the base and keep it on USB,
+power the tree node, then type `lights 63 0` (all of board A on) and `lights 0 0`. A mask is
+0-63, bit n = 595 output Qn. **Don't plug a test build of the base station into the BeaglePlay.**
 
 ## Radio range test
 

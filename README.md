@@ -225,7 +225,8 @@ sudo nano /etc/ruff/firmware.env      # fill in SUPABASE_URL, SUPABASE_KEY (anon
 sudo systemctl restart firmware
 ```
 
-See [docs/supabase-schema.md](docs/supabase-schema.md).
+Step by step, from a new Supabase project to the first upload: [docs/supabase-setup.md](docs/supabase-setup.md).
+The table itself: [docs/supabase-schema.md](docs/supabase-schema.md).
 
 ### Watching / driving the board from a laptop GUI
 

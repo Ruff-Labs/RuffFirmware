@@ -1,8 +1,9 @@
 # System overview
 
 What the parts of the race system are and how they talk to each other. This is a summary to
-build on. Details for the radio nodes are in [node-software.md](node-software.md), and the
-database in [supabase-schema.md](supabase-schema.md).
+build on. Details for the radio nodes are in [node-software.md](node-software.md), the
+database in [supabase-schema.md](supabase-schema.md) (setup steps: [supabase-setup.md](supabase-setup.md)),
+and sensor testing in [sensor-test-plan.md](sensor-test-plan.md).
 
 > TODO (expand): photos, a wiring diagram for the head table, a setup checklist for race day.
 
