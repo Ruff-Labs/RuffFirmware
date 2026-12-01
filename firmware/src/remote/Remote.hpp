@@ -17,8 +17,9 @@
 //   ABORT      any race state -> Reset (Reset Heat)
 //   GUI only:  ResetRace, SetupRace (lane names + heats), SetWifi, Restart
 //
-// TODO: fill in the receiver's chip + pins (Remote.cpp). Until then begin() returns false and
-//       only the GUI works. Then bench test: exactly one event per press (fast taps, long hold, range).
+// The receiver's chip + lines come from /etc/ruff/firmware.env (RUFF_REMOTE_CHIP, RUFF_REMOTE_LINES,
+// see Remote.cpp). Until they're set begin() returns false and only the GUI works.
+// Bench test with remote_test: exactly one event per press (fast taps, long hold, range).
 // TODO: rules questions: should RESET in Idle/Ready also clear READY? Only 3 buttons on the remote?
 //       Then drop ABORT and make "hold RESET 2 s" = abort, in on_release().
 

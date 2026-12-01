@@ -24,6 +24,9 @@ public:
     // RUFF_RADIO_OFFSET_US: see the README's accuracy test).
     explicit RadioSensors(const std::string& device, double offset_us = 0);
 
+    // Same, on a port that's shared with the light tree (main.cpp).
+    explicit RadioSensors(std::shared_ptr<SerialLink> link, double offset_us = 0);
+
     // No serial port: frames come only from feed(). For tests and the radio_monitor tool.
     RadioSensors();
 
@@ -72,7 +75,7 @@ private:
     uint64_t to_monotonic_ns(uint64_t t_node_us) const;
     void update_online(uint64_t now_ns);
 
-    std::unique_ptr<SerialLink> link_;
+    std::shared_ptr<SerialLink> link_;
     double offset_us_ = 0;
 
     // base station

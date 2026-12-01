@@ -7,11 +7,14 @@
 //   D8 radio IRQ, D9 CE, D10 CSN, D11-13 SPI (rf24_setup.h)
 // Inputs must be 0-5 V: a 12 V sensor output needs an optocoupler or a divider.
 //
-// With a USB cable plugged in, every edge is printed at 115200 baud for bench testing.
+// Serial commands (115200 baud, any build): status  help
+// Test build (pio run -e sensor_node_test): also prints every input edge the moment it happens
+// (so the sensors can be checked with no base station at all), and radio stats every 2 s.
 #include <Arduino.h>
 #include <SPI.h>
 #include "radio_protocol.h"
 #include "rf24_setup.h"
+#include "serial_cmd.h"
 
 using namespace radio;
 
@@ -22,7 +25,11 @@ constexpr uint8_t INPUT_MODE  = INPUT;   // TODO: INPUT_PULLUP for open-collecto
 constexpr int     EEPROM_BOOT = 0;
 
 RF24 rf(PIN_RF_CE, PIN_RF_CSN);
+SerialCmd cmd;
 uint8_t boot_id;
+
+// stats, for `status` and the test build
+uint16_t packets_sent = 0, packets_failed = 0;
 
 // ---------- edge queue (written by the pin interrupts) ----------
 // Edges stay queued until the base station acknowledges them, so a radio dropout loses nothing:
@@ -68,7 +75,13 @@ static bool send(const void* p, uint8_t n) {
     rf.stopListening();
     const bool ok = rf.write(p, n);    // blocks until acked or out of retries (a few ms at worst)
     rf.startListening();
+    if (ok) packets_sent++;
+    else    packets_failed++;
     return ok;
+}
+
+static const __FlashStringHelper* signal_name(uint8_t input) {
+    switch (input % 3) { case 0: return F(" BACK "); case 1: return F(" FORWARD "); default: return F(" ALIGN "); }
 }
 
 // Up to kMaxEdgesPerPacket from the front of the queue; they're dropped from it once acked.
@@ -86,17 +99,6 @@ static void send_edges() {
     }
     const uint8_t size = sizeof pkt - sizeof pkt.edges + pkt.count * sizeof(Edge);
     if (!send(&pkt, size)) return;     // try again next loop
-
-    if (Serial) {
-        for (uint8_t k = 0; k < pkt.count; ++k) {
-            const Edge& e = pkt.edges[k];
-            Serial.print(F("edge #")); Serial.print(pkt.first_seq + k);
-            Serial.print(F(" lane ")); Serial.print((e.code & 0x0F) / 3 + 1);
-            Serial.print((e.code & 0x0F) % 3 == 0 ? F(" BACK ") : (e.code & 0x0F) % 3 == 1 ? F(" FORWARD ") : F(" ALIGN "));
-            Serial.print(e.code & kEdgeRising ? F("on  ") : F("off "));
-            Serial.println(e.t_us);
-        }
-    }
     q_tail   = i;
     tail_seq += pkt.count;
 }
@@ -122,6 +124,49 @@ static void answer_ping(const RadioSyncPing& ping, uint32_t t_rx) {
     r.id      = ping.id;
     r.t_rx_us = t_rx;
     send(&r, sizeof r);
+}
+
+// ---------- serial ----------
+#ifdef RUFF_TEST
+// Every edge queued since the last call, printed as it happened (before it's sent, so this works
+// with no base station). Called before send_edges(), so nothing is sent before it's printed.
+static void print_new_edges() {
+    static uint8_t  printed  = 0;
+    static uint16_t seq      = 0;
+    static uint16_t dropped_seen = 0;
+    while (printed != q_head) {
+        const uint8_t code = q_code[printed];
+        Serial.print(F("edge #")); Serial.print(seq++);
+        Serial.print(F(" lane ")); Serial.print((code & 0x0F) / 3 + 1);
+        Serial.print(signal_name(code & 0x0F));
+        Serial.print(code & kEdgeRising ? F("on  ") : F("off "));
+        Serial.println(q_time[printed]);
+        printed = (printed + 1) & (QUEUE - 1);
+    }
+    if (dropped != dropped_seen) {
+        Serial.print(F("QUEUE FULL: ")); Serial.print(dropped - dropped_seen); Serial.println(F(" edges dropped"));
+        seq += dropped - dropped_seen;
+        dropped_seen = dropped;
+    }
+}
+#endif
+
+static void print_status() {
+    Serial.print(F("sensor node, boot ")); Serial.println(boot_id);
+    Serial.println(F("radio: ok"));    // setup() doesn't finish until it is
+    for (uint8_t i = 0; i < kInputs; ++i) {
+        Serial.print(F("  lane ")); Serial.print(i / 3 + 1); Serial.print(signal_name(i));
+        Serial.println(levels & (1 << i) ? F("ACTIVE") : F("off"));
+    }
+    Serial.print(F("edges waiting to send: ")); Serial.print((q_head - q_tail) & (QUEUE - 1));
+    Serial.print(F("   dropped (queue full): ")); Serial.println(dropped);
+    Serial.print(F("packets acked: ")); Serial.print(packets_sent);
+    Serial.print(F("   not acked: ")); Serial.println(packets_failed);
+}
+
+static void handle_command() {
+    if (cmd.is("status")) print_status();
+    else                  Serial.println(F("Commands:  status   help"));
 }
 
 // ---------- setup / loop ----------
@@ -150,7 +195,12 @@ void setup() {
     rf.openWritingPipe(kBaseAddress);
     rf.openReadingPipe(1, kSensorNodeAddress);
     rf.startListening();
+#ifdef RUFF_TEST
+    Serial.print(F("sensor node: ready (TEST build), boot ")); Serial.println(boot_id);
+#else
     Serial.print(F("sensor node: ready, boot ")); Serial.println(boot_id);
+#endif
+    Serial.println(F("Commands:  status   help"));
 }
 
 void loop() {
@@ -166,6 +216,19 @@ void loop() {
         if (buf[0] == R_SYNC_PING && n >= sizeof(RadioSyncPing))
             answer_ping(*reinterpret_cast<RadioSyncPing*>(buf), t_rx);
     }
+
+#ifdef RUFF_TEST
+    print_new_edges();
+    static uint32_t last_stats = 0;
+    if (millis() - last_stats >= 2000) {
+        last_stats = millis();
+        Serial.print(F("--- packets acked ")); Serial.print(packets_sent);
+        Serial.print(F(", not acked ")); Serial.print(packets_failed);
+        Serial.print(F(" | waiting ")); Serial.print((q_head - q_tail) & (QUEUE - 1));
+        Serial.print(F(" | dropped ")); Serial.println(dropped);
+    }
+#endif
+    if (cmd.poll()) handle_command();
 
     if (q_tail != q_head) {
         send_edges();

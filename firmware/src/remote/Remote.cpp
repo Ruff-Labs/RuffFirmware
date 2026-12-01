@@ -1,20 +1,20 @@
 #include "remote/Remote.hpp"
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
 
 using namespace std::chrono_literals;
 
 // ---------- settings ----------
-// Run `gpioinfo` on the board. If the receiver outputs 5 V, level-shift it to 3.3 V first!
-// The pins must not collide with LANE_PINS in SensorEvents.cpp.
-constexpr const char* REMOTE_CHIP       = "/dev/gpiochip?";
-constexpr bool        REMOTE_ACTIVE_LOW = false;   // most RF receivers are active-high (1 = pressed)
-
-constexpr unsigned PIN_READY = 0;   // receiver D0 -> P9_?? -> line ?
-constexpr unsigned PIN_START = 0;   // receiver D1 -> P9_?? -> line ?
-constexpr unsigned PIN_STOP  = 0;   // receiver D? -> P9_?? -> line ?  (no spare button? share START/RESET)
-constexpr unsigned PIN_RESET = 0;   // receiver D2 -> P9_?? -> line ?
-constexpr unsigned PIN_ABORT = 0;   // receiver D3 -> P9_?? -> line ?
+// Which GPIO lines the receiver is on, from /etc/ruff/firmware.env (no rebuild needed):
+//   RUFF_REMOTE_CHIP=gpiochip2              (run `gpioinfo` on the board to find chip + line numbers)
+//   RUFF_REMOTE_LINES=5,6,7,8,9             ready,start,stop,reset,abort, in that order
+//   RUFF_REMOTE_ACTIVE_LOW=0                1 if the receiver pulls a line low for "pressed"
+// Unset: no RF remote, the GUI's buttons still work. If the receiver outputs 5 V, level-shift
+// it to 3.3 V first! The lines must not collide with LANE_PINS in SensorEvents.cpp.
+static bool REMOTE_ACTIVE_LOW = false;   // most RF receivers are active-high (1 = pressed)
 
 constexpr auto     REMOTE_DEBOUNCE   = 30ms;          // the kernel ignores flicker shorter than this
 constexpr uint64_t REMOTE_LOCKOUT_NS = 250'000'000;   // ignore re-presses within 250 ms (RF chatter)
@@ -23,13 +23,42 @@ constexpr uint64_t REMOTE_LOCKOUT_NS = 250'000'000;   // ignore re-presses withi
 bool Remote::begin() {
     virtual_.begin();
 
+    const char* chip  = std::getenv("RUFF_REMOTE_CHIP");
+    const char* lines = std::getenv("RUFF_REMOTE_LINES");
+    const char* low   = std::getenv("RUFF_REMOTE_ACTIVE_LOW");
+    REMOTE_ACTIVE_LOW = low && std::strcmp(low, "1") == 0;
+    if (!chip || !*chip || !lines || !*lines) {
+        std::fprintf(stderr, "remote: RUFF_REMOTE_CHIP / RUFF_REMOTE_LINES not set in /etc/ruff/firmware.env\n");
+        return false;
+    }
+
+    unsigned pin[5];
+    const char* p = lines;
+    for (int i = 0; i < 5; ++i) {
+        char* end;
+        const long v = std::strtol(p, &end, 10);
+        if (end == p || v < 0 || (i < 4 && *end != ',') || (i == 4 && *end != 0)) {
+            std::fprintf(stderr, "remote: RUFF_REMOTE_LINES=\"%s\" should be 5 line numbers: ready,start,stop,reset,abort\n", lines);
+            return false;
+        }
+        pin[i] = unsigned(v);
+        p = end + 1;
+    }
+    for (int i = 0; i < 5; ++i)
+        for (int j = i + 1; j < 5; ++j)
+            if (pin[i] == pin[j]) {
+                std::fprintf(stderr, "remote: RUFF_REMOTE_LINES uses line %u twice\n", pin[i]);
+                return false;
+            }
+
     buttons_ = {{
-        { PIN_READY, RemoteCmd::Ready },
-        { PIN_START, RemoteCmd::Start },
-        { PIN_STOP,  RemoteCmd::Stop  },
-        { PIN_RESET, RemoteCmd::Reset },
-        { PIN_ABORT, RemoteCmd::Abort },
+        { pin[0], RemoteCmd::Ready },
+        { pin[1], RemoteCmd::Start },
+        { pin[2], RemoteCmd::Stop  },
+        { pin[3], RemoteCmd::Reset },
+        { pin[4], RemoteCmd::Abort },
     }};
+    const std::string chip_path = std::strncmp(chip, "/dev/", 5) == 0 ? chip : std::string("/dev/") + chip;
 
     try {
         gpiod::line_settings settings;
@@ -43,15 +72,17 @@ bool Remote::begin() {
         gpiod::line::offsets offsets;
         for (const auto& b : buttons_) offsets.push_back(b.line);
 
-        req_ = gpiod::chip(REMOTE_CHIP)
+        req_ = gpiod::chip(chip_path)
             .prepare_request()
             .set_consumer("ruff-remote")
             .add_line_settings(offsets, settings)
             .do_request();
     } catch (const std::exception& ex) {
-        std::fprintf(stderr, "remote GPIO error: %s\n", ex.what());
+        std::fprintf(stderr, "remote: GPIO error on %s lines %s: %s\n", chip_path.c_str(), lines, ex.what());
         return false;
     }
+    std::printf("remote: RF receiver on %s lines %s (ready,start,stop,reset,abort)%s\n",
+                chip_path.c_str(), lines, REMOTE_ACTIVE_LOW ? ", active-low" : "");
     return true;
 }
 

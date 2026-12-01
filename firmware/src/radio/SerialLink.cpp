@@ -1,4 +1,5 @@
 #include "radio/SerialLink.hpp"
+#include <radio_frame.h>
 #include <radio_protocol.h>
 #include <cerrno>
 #include <cstdio>
@@ -31,6 +32,38 @@ std::vector<SerialLink::Frame> SerialLink::take() {
     std::vector<Frame> out;
     out.swap(frames_);
     return out;
+}
+
+std::vector<SerialLink::Frame> SerialLink::take_tree() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<Frame> out;
+    out.swap(tree_frames_);
+    return out;
+}
+
+bool SerialLink::is_tree_frame(const uint8_t* body, size_t n) {
+    if (n == 0) return false;
+    if (body[0] == radio::S_LIGHTS_SENT) return true;
+    return body[0] == radio::S_RADIO && n >= sizeof(radio::SerialRadio) && body[1] == radio::kTreeNodeId;
+}
+
+bool SerialLink::send(const uint8_t* body, size_t n) {
+    uint8_t out[radio::kMaxFrame + 8];
+    if (n > radio::kMaxFrame) return false;
+    const size_t len = radio::make_frame(body, n, out);
+    if (len == 0) return false;
+
+    std::lock_guard<std::mutex> lock(write_mutex_);
+    const int fd = fd_;
+    if (fd < 0) return false;
+    size_t done = 0;
+    for (int tries = 0; done < len && tries < 20; ++tries) {   // a few bytes: the kernel takes them at once
+        const ssize_t w = ::write(fd, out + done, len - done);
+        if (w > 0)                                   done += size_t(w);
+        else if (w < 0 && errno != EAGAIN && errno != EINTR) return false;
+        else                                         usleep(500);
+    }
+    return done == len;
 }
 
 // Raw 8N1 at kSerialBaud, non-blocking. HUPCL off, so closing the port doesn't reset the Nano.
@@ -68,6 +101,7 @@ void SerialLink::run() {
                 continue;
             }
             std::printf("radio: %s open\n", device_.c_str());
+            fd_ = fd;
             warned = false;
             decoder = FrameDecoder{};
             open_ = true;
@@ -86,6 +120,7 @@ void SerialLink::run() {
                        || (r > 0 && n == 0) || (n < 0 && errno != EAGAIN && errno != EINTR);
         if (gone) {
             std::fprintf(stderr, "radio: lost %s, reopening\n", device_.c_str());
+            { std::lock_guard<std::mutex> lock(write_mutex_); fd_ = -1; }
             ::close(fd);
             fd = -1;
             open_ = false;
@@ -103,10 +138,13 @@ void SerialLink::run() {
 
         if (!got.empty()) {
             std::lock_guard<std::mutex> lock(mutex_);
-            for (auto& f : got)
-                if (frames_.size() < MAX_QUEUED) frames_.push_back(std::move(f));
+            for (auto& f : got) {
+                auto& q = is_tree_frame(f.body.data(), f.body.size()) ? tree_frames_ : frames_;
+                if (q.size() < MAX_QUEUED) q.push_back(std::move(f));
+            }
         }
     }
+    { std::lock_guard<std::mutex> lock(write_mutex_); fd_ = -1; }
     if (fd >= 0) ::close(fd);
     open_ = false;
 }

@@ -1,5 +1,6 @@
 // fake_hardware.cpp  —  laptop versions of LightTree.cpp and Remote.cpp, plus FakeSensors
 #include "fakes/fake_hardware.hpp"
+#include <tree_lights.h>
 #include <stdexcept>
 
 FakeHardware& fake() {
@@ -11,16 +12,10 @@ void fake_reset() {
     fake() = FakeHardware{};
 }
 
-// same names as LightTree::PIN_MAP in LightTree.cpp, so a typo in the state machine fails a test
-static const char* const LIGHT_NAMES[] = {
-    "left_align", "center_ready", "right_align", "yellow_1", "yellow_2",
-    "left_red", "right_red", "left_green", "right_green", "blue",
-};
-
+// the real tree's names (tree_lights.h), so a typo in the state machine fails a test
 static bool known_light(const std::string& name) {
-    for (const char* n : LIGHT_NAMES)
-        if (name == n) return true;
-    return false;
+    uint8_t board, bit;
+    return LightTree::find(name, board, bit);
 }
 
 bool light(const std::string& name) {
@@ -30,15 +25,23 @@ bool light(const std::string& name) {
 }
 
 // ---------- LightTree ----------
-LightTree::LightTree(const std::string&) : request_() {}
+LightTree::LightTree(std::shared_ptr<SerialLink>) {}
 LightTree::~LightTree() { allOff(); }
+
+bool LightTree::find(const std::string& name, uint8_t& board, uint8_t& bit) {   // same as LightTree.cpp
+    for (const tree::Light& l : tree::kLights)
+        if (name == l.id) { board = l.board; bit = l.bit; return true; }
+    return false;
+}
+void LightTree::poll()  {}
+void LightTree::flush() {}
 
 void LightTree::set(const std::string& name, bool state) {
     if (!known_light(name)) throw std::runtime_error("Unknown light: " + name);   // like the real one
     fake().lights[name] = state;
 }
 void LightTree::allOff() {
-    for (const char* n : LIGHT_NAMES) fake().lights[n] = false;
+    for (const tree::Light& l : tree::kLights) fake().lights[l.id] = false;
 }
 void LightTree::on(const std::string& name)  { set(name, true); }
 void LightTree::off(const std::string& name) { set(name, false); }

@@ -10,7 +10,7 @@
 #include <string>
 
 struct FakeHardware {
-    std::map<std::string, bool> lights;   // light name -> on (only names LightTree::PIN_MAP has)
+    std::map<std::string, bool> lights;   // light name -> on (only names in tree_lights.h)
     LaneSignals  lanes[NUM_LANES];        // what the next Sensors::poll() reports; rose[]/passed are one-shots
     RemoteInputs remote;                  // one-shots for the next Remote::poll()
     bool         ready_latched = false;   // the judge's READY toggle (cleared by Remote::clear_ready())

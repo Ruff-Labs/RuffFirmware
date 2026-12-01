@@ -5,7 +5,9 @@
 #include "radio/ClockFit.hpp"
 #include "radio/FrameDecoder.hpp"
 #include "radio/RadioSensors.hpp"
+#include "radio/SerialLink.hpp"
 #include <radio_frame.h>
+#include <tree_lights.h>
 #include <radio_protocol.h>
 #include <cmath>
 #include <cstring>
@@ -293,4 +295,59 @@ TEST(radio_ignores_unwired_lanes) {
     s.input(s.t + 1000, 1, ALIGN, true);       // lane 2 is off in LANE_ENABLED: its pins float
     s.run_ms(500);
     if (!LANE_ENABLED[1]) CHECK(!s.rs.lane(1).high[ALIGN]);
+}
+
+// ---------- the light tree's frames ----------
+TEST(tree_lights_table_has_unique_names_and_outputs) {
+    for (uint8_t i = 0; i < tree::kNumLights; ++i) {
+        CHECK(tree::kLights[i].board < 2);
+        CHECK(((1u << tree::kLights[i].bit) & ~unsigned(tree::kBoardMask)) == 0);
+        for (uint8_t j = i + 1; j < tree::kNumLights; ++j) {
+            CHECK(std::strcmp(tree::kLights[i].id, tree::kLights[j].id) != 0);
+            CHECK(tree::kLights[i].board != tree::kLights[j].board || tree::kLights[i].bit != tree::kLights[j].bit);
+        }
+    }
+}
+
+TEST(tree_lights_has_every_light_the_race_uses) {
+    for (const char* name : { "left_align", "center_ready", "right_align", "blue", "yellow_1", "yellow_2",
+                              "left_red", "right_red", "left_green", "right_green" }) {
+        bool found = false;
+        for (const tree::Light& l : tree::kLights) found |= std::strcmp(l.id, name) == 0;
+        CHECK(found);
+    }
+}
+
+TEST(set_lights_and_lights_sent_frames_round_trip) {
+    SerialSetLights set;
+    set.seq = 7; set.a = 0x09; set.b = 0x10;          // right_green + left_red, left_green
+    SerialLightsSent sent;
+    sent.seq = 7; sent.acked = 1; sent.t_tx_us = 0xFFFFFF00u; sent.t_ack_us = 0x00000200u;
+
+    std::vector<uint8_t> stream(64);
+    size_t n = make_frame(reinterpret_cast<const uint8_t*>(&set), sizeof set, stream.data());
+    n += make_frame(reinterpret_cast<const uint8_t*>(&sent), sizeof sent, stream.data() + n);
+    std::vector<std::vector<uint8_t>> got;
+    FrameDecoder dec;
+    dec.push(stream.data(), n, [&](const uint8_t* body, size_t len) { got.emplace_back(body, body + len); });
+    CHECK(got.size() == 2);
+    if (got.size() != 2) return;
+    CHECK(got[0].size() == sizeof set && std::memcmp(got[0].data(), &set, sizeof set) == 0);
+    SerialLightsSent back;
+    CHECK(got[1].size() == sizeof back);
+    std::memcpy(&back, got[1].data(), sizeof back);
+    CHECK(back.seq == 7 && back.acked == 1);
+    CHECK(uint32_t(back.t_ack_us - back.t_tx_us) == 0x300u);   // across the micros() rollover
+}
+
+TEST(serial_link_sorts_tree_frames_from_sensor_frames) {
+    const uint8_t hello[]       = { S_HELLO, kRadioVersion, 1, 0, 0, 0, 0 };
+    const uint8_t sensor_hb[]   = { S_RADIO, kSensorNodeId, R_HEARTBEAT, 1, 2 };
+    const uint8_t tree_status[] = { S_RADIO, kTreeNodeId, R_TREE_STATUS, 1, kRadioVersion, 3, 0x01, 0x02 };
+    const uint8_t lights_sent[] = { S_LIGHTS_SENT, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0 };
+    CHECK(!SerialLink::is_tree_frame(hello, sizeof hello));
+    CHECK(!SerialLink::is_tree_frame(sensor_hb, sizeof sensor_hb));
+    CHECK(SerialLink::is_tree_frame(tree_status, sizeof tree_status));
+    CHECK(SerialLink::is_tree_frame(lights_sent, sizeof lights_sent));
+    CHECK(!SerialLink::is_tree_frame(lights_sent, 0));
 }

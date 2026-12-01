@@ -21,15 +21,14 @@ static const char* env_or(const char* name, const char* fallback) {
 }
 
 // RUFF_SENSORS in /etc/ruff/firmware.env: "radio" (default) or "gpio" (SensorEvents.hpp)
-static std::unique_ptr<Sensors> make_sensors() {
+static std::unique_ptr<Sensors> make_sensors(const std::shared_ptr<SerialLink>& link) {
     if (std::strcmp(env_or("RUFF_SENSORS", "radio"), "gpio") == 0) {
         std::printf("sensors: wired to the BeaglePlay's GPIO\n");
         return std::make_unique<GpioSensors>();
     }
-    const char*  dev    = env_or("RUFF_RADIO_DEV", "/dev/ruff-radio");
     const double offset = std::atof(env_or("RUFF_RADIO_OFFSET_US", "0"));
-    std::printf("sensors: radio, base station on %s (time offset %+.0f us)\n", dev, offset);
-    return std::make_unique<RadioSensors>(dev, offset);
+    std::printf("sensors: radio (time offset %+.0f us)\n", offset);
+    return std::make_unique<RadioSensors>(link, offset);
 }
 
 // Hardware, then the CSV backup and the Supabase upload (with a catch-up of anything not yet
@@ -40,11 +39,16 @@ int main() {
     std::signal(SIGINT,  on_signal);
 
     try {
-        LightTree tree;     // first, so its destructor turns the lights off if anything below throws
-        std::unique_ptr<Sensors> sensors = make_sensors();
+        // The base station on USB: the radio link to the sensor node and the light tree
+        const char* dev  = env_or("RUFF_RADIO_DEV", "/dev/ruff-radio");
+        auto        link = std::make_shared<SerialLink>(dev);
+        std::printf("radio: base station on %s\n", dev);
+
+        LightTree tree(link);   // before the rest, so its destructor turns the lights off if anything below throws
+        std::unique_ptr<Sensors> sensors = make_sensors(link);
         Remote    remote;
 
-        if (!remote.begin())   // until the receiver's pins are filled in (Remote.hpp)
+        if (!remote.begin())   // until RUFF_REMOTE_CHIP / RUFF_REMOTE_LINES are set (Remote.cpp)
             std::fprintf(stderr, "firmware: RF remote not set up, GUI remote only\n");
 
         // CSV backup on the board; races are still printed to the log if it can't be opened

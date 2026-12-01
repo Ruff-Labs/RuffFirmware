@@ -12,6 +12,15 @@ add_executable(radio_monitor
 target_include_directories(radio_monitor PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${RADIO_INCLUDE})
 target_link_libraries(radio_monitor PRIVATE Threads::Threads)
 
+# Lights each light over the radio, or runs a mock start (no GPIO needed, so it also builds on a Mac)
+add_executable(tree_test
+    src/light_tree/TreeTest.cpp
+    src/light_tree/LightTree.cpp
+    src/radio/SerialLink.cpp
+)
+target_include_directories(tree_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${RADIO_INCLUDE})
+target_link_libraries(tree_test PRIVATE Threads::Threads)
+
 # libgpiod v2 C++ bindings (apt: libgpiod-dev, Debian 13+)
 # Linux-only, so on macOS the hardware targets are skipped and the rest of the project still configures
 find_package(PkgConfig)
@@ -20,7 +29,7 @@ if(PkgConfig_FOUND)
 endif()
 
 if(NOT GPIOD_FOUND)
-    message(WARNING "libgpiodcxx not found, skipping firmware and tree_test (build on the BeaglePlay)")
+    message(WARNING "libgpiodcxx not found, skipping firmware and remote_test (build on the BeaglePlay)")
     return()
 endif()
 
@@ -49,10 +58,13 @@ add_executable(firmware
 target_include_directories(firmware PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${RADIO_INCLUDE})
 target_link_libraries(firmware PRIVATE PkgConfig::GPIOD CURL::libcurl Threads::Threads common)
 
-# Separate test program for the light tree
-add_executable(tree_test
-    src/light_tree/TreeTest.cpp
+# Prints every judge-remote press; --lights also drives the tree with them
+add_executable(remote_test
+    src/remote/RemoteTest.cpp
+    src/remote/Remote.cpp
+    src/remote/VirtualRemote.cpp
     src/light_tree/LightTree.cpp
+    src/radio/SerialLink.cpp
 )
-target_include_directories(tree_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(tree_test PRIVATE PkgConfig::GPIOD)
+target_include_directories(remote_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${RADIO_INCLUDE})
+target_link_libraries(remote_test PRIVATE PkgConfig::GPIOD Threads::Threads common)

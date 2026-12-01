@@ -5,7 +5,7 @@ org; the website that shows race results is a separate repo there.
 
 | Folder      | What it is                                              | Builds on            |
 |-------------|---------------------------------------------------------|----------------------|
-| `firmware/` | Sensors, light tree, remote, timer, race DB (`firmware`, `tree_test`) | BeaglePlay only (needs libgpiod v2) |
+| `firmware/` | Sensors, light tree, remote, timer, race DB (`firmware`, `remote_test`; `tree_test` and `radio_monitor` also build on a Mac) | BeaglePlay only (needs libgpiod v2) |
 | `gui/`      | Qt 6 / QML touchscreen app                              | Mac, Windows, board  |
 | `common/`   | Shared headers (`protocol.h`)                           | everywhere           |
 | `nano/`     | Arduino Nano sketches: sensor node, base station, light tree node, radio range test | PlatformIO |
@@ -14,8 +14,8 @@ org; the website that shows race results is a separate repo there.
 | `tests/`    | Unit tests for the firmware logic (fake hardware)       | Mac, Linux           |
 
 Everything builds from the **top-level** `CMakeLists.txt`. On Mac/Windows CMake prints
-`libgpiodcxx not found, skipping firmware and tree_test`. That's expected: the GUI and
-`radio_monitor` still get built. The Nano sketches build separately with PlatformIO (below).
+`libgpiodcxx not found, skipping firmware and remote_test`. That's expected: the GUI,
+`radio_monitor` and `tree_test` still get built. The Nano sketches build separately with PlatformIO (below).
 
 ---
 
@@ -124,17 +124,24 @@ is optional (blank = automatic). NetworkManager remembers the network for the ne
 
 Settings → Restart restarts the firmware and GUI services (a few seconds), for when something's stuck.
 
-### Sensor radio (Nano Every + nRF24)
+### Radio: sensor node and light tree (Nano Every + nRF24)
 
-The sensors aren't wired to the BeaglePlay: they connect to a **sensor node** (a Nano Every with an
-nRF24L01+ PA/LNA radio, on battery). It sends every sensor change to a **base station** (a regular
-Arduino Nano + radio) on USB to the BeaglePlay. The light tree is still on the BeaglePlay's GPIO.
+Neither the sensors nor the light tree are wired to the BeaglePlay. The sensors connect to a
+**sensor node** (a Nano Every with an nRF24L01+ PA/LNA radio, on battery), and the tree's two
+74HC595 boards to a **tree node** (the same). Both talk to a **base station** (a regular Arduino
+Nano + radio) on USB to the BeaglePlay.
 
 ```
-sensor node --2.4 GHz--> base station --USB--> BeaglePlay  (/dev/ruff-radio)
+sensor node --2.4 GHz--> base station <--USB--> BeaglePlay  (/dev/ruff-radio)
+tree node  <--2.4 GHz--> base station
 ```
 
-**Wiring, the same on both Nanos:** radio on SPI (D11 MOSI, D12 MISO, D13 SCK), CE on D9 and
+The BeaglePlay runs the race and the start sequence. Every light change is one radio packet with
+the state of both boards, latched at once (so both greens come on at the same instant). The tree
+reports what it's showing every 200 ms, and the BeaglePlay resends if it missed one. Which light is
+on which 595 output is in `nano/include/tree_lights.h`, shared by both ends.
+
+**Wiring, the same on every Nano:** radio on SPI (D11 MOSI, D12 MISO, D13 SCK), CE on D9 and
 CSN on D10. On the sensor node, IRQ also goes to D8. Power the PA/LNA module from the socket adapter
 board's own 3.3 V regulator, not the Nano's 3V3 pin: it draws over 100 mA when sending, and a
 module that resets or loses packets is almost always under-powered.
@@ -151,14 +158,31 @@ Active-high by default; change `ACTIVE_HIGH` / `INPUT_MODE` in `nano/src/sensor_
 match the sensors. Lane 2 is off in `LANE_ENABLED` (`firmware/src/sensors/SensorEvents.hpp`) until
 it's wired.
 
+**Tree node wiring:** D4 board A data, D7 board B data, D5 clock (both), D6 latch (both), plus the
+radio as above.
+
 **Flashing** ([PlatformIO](https://platformio.org/install/cli), on a laptop, one Nano on USB at a time):
 
 ```bash
 cd nano
 pio run -e sensor_node  -t upload    # the Nano in the sensor unit
+pio run -e tree_node    -t upload    # the Nano in the light tree
 pio run -e base_station -t upload    # the Nano that plugs into the BeaglePlay
-pio device monitor                   # sensor node only: prints every edge, for bench testing
+pio device monitor                   # typed commands (sensor/tree node): status, help, ...
 ```
+
+**Test builds.** Each node also has a `_test` build of the same sketch that prints what it's doing.
+Flash it for the bench, then flash the regular one again:
+
+| Build | Always (regular build too) | Test build adds |
+|---|---|---|
+| `tree_node_test` | `on <1-12>`, `off <1-12>`, `all on`, `all off`, `test`, `list`, `status` | every light packet received; radio stats every 2 s |
+| `sensor_node_test` | `status`, `help` | every sensor edge the moment it happens (no base needed); radio stats |
+| `base_station_test` | nothing: its USB carries binary frames to the BeaglePlay | readable text, and commands `lights <a> <b>`, `ping`, `status`, so a laptop stands in for the BeaglePlay |
+
+Testing the radio with only a laptop: flash `base_station_test` on the base and keep it on USB,
+power the tree node, then type `lights 63 0` (all of board A on) and `lights 0 0`. A mask is
+0-63, bit n = 595 output Qn. **Don't plug a test build of the base station into the BeaglePlay.**
 
 **Range test first.** Flash `pio run -e radio_test -t upload` on both Nanos. Jumper D2 to GND on
 the far one and run it on battery. Watch the near one with `pio device monitor` while you walk the
@@ -171,6 +195,8 @@ or raise the antennas.
 ```bash
 sudo systemctl stop firmware
 ./build/firmware/radio_monitor       # every sensor change and pass, + a status line every 2 s
+./build/firmware/tree_test           # each light on for 0.6 s, its name printed, + whether the tree acked
+./build/firmware/tree_test seq       # a mock start: ready, blue, yellow, yellow, both greens
 sudo systemctl start firmware
 ```
 
@@ -253,8 +279,12 @@ sudo systemctl stop firmware gui
 # firmware: needs sudo for /dev/gpiochip*; load the Supabase env if you want uploads
 sudo bash -c 'set -a; source /etc/ruff/firmware.env; set +a; ./build/firmware/firmware'
 
-# light tree wiring check: each light on for 0.6 s, its name printed
-sudo ./build/firmware/tree_test
+# light tree check over the radio: each light on for 0.6 s, its name printed (`seq` for a mock start)
+./build/firmware/tree_test
+
+# judge remote: every press printed (exactly one line per press); --lights also drives the tree
+sudo ./build/firmware/remote_test
+sudo ./build/firmware/remote_test --lights
 
 # GUI straight on the screen (no desktop)
 QT_QPA_PLATFORM=eglfs ./build/gui/gui

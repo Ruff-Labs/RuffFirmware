@@ -19,7 +19,7 @@ public:
             const uint8_t b = data[i];
             if (b != 0) {
                 if (buf_.size() < kMaxEncoded) buf_.push_back(b);
-                else                           overflow_ = true;
+                else  overflow_ = true;
                 continue;
             }
             if (!buf_.empty()) {

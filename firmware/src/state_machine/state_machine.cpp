@@ -10,7 +10,7 @@ constexpr auto FALSE_START_FLASH = 2s;    // the heat stays stopped this long be
 constexpr auto FINISHED_HOLD = 5s;        // the winner light stays this long if the judge never acks
 constexpr auto STATUS_EVERY = 50ms;
 
-// light names per lane (LightTree::PIN_MAP)
+// light names per lane (nano/include/tree_lights.h)
 const char* ALIGN_LIGHT[2] = { "left_align", "right_align" };
 const char* RED_LIGHT[2] = { "left_red", "right_red" };
 const char* GREEN_LIGHT[2] = { "left_green", "right_green" };
@@ -355,6 +355,7 @@ void run_race(LightTree& tree, Sensors& sensors, Remote& remote,
         poll_inputs(sensors, remote, in);
         const auto now = Clock::now();
         race_tick(m, in, tree, sensors, remote, timer, db, sync, now);
+        tree.poll();   // sends this tick's light changes to the tree as one packet
 
         health.set_online(in.sensors_online);
         for (int lane : { LEFT, RIGHT })

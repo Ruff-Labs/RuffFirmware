@@ -18,7 +18,10 @@ static bool read_as(const uint8_t* p, size_t n, T& out) {
 }
 
 RadioSensors::RadioSensors(const std::string& device, double offset_us)
-    : link_(std::make_unique<SerialLink>(device)), offset_us_(offset_us) {
+    : RadioSensors(std::make_shared<SerialLink>(device), offset_us) {}
+
+RadioSensors::RadioSensors(std::shared_ptr<SerialLink> link, double offset_us)
+    : link_(std::move(link)), offset_us_(offset_us) {
     for (int l = 0; l < NUM_LANES; ++l)
         if (!enabled(l))
             std::printf("sensors: lane %d is disabled in LANE_ENABLED: one-lane mode, races start without it\n", l + 1);
