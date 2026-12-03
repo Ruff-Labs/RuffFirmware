@@ -101,7 +101,7 @@ program can have the port open.
 ### A light change, end to end
 
 ```
-state machine: tree.off("yellow_2"); tree.onGroup({"left_green","right_green"})
+state machine: tree.offGroup({"left_yellow_2","right_yellow_2"}); tree.onGroup({"left_green","right_green"})
    └─ end of tick: LightTree::poll() → one S_SET_LIGHTS {seq, a, b}  ──USB──▶ base
 base: R_LIGHTS ──radio──▶ tree node (latches) ──ack──▶ base
 base: S_LIGHTS_SENT {seq, acked, t_tx, t_ack} ──USB──▶ LightTree (resend if not acked)

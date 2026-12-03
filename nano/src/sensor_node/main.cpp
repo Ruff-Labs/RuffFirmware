@@ -1,9 +1,9 @@
-// Sensor node: the Nano Every in the sensor unit. Timestamps every change on the 6 sensor inputs
-// and sends them to the base station; the BeaglePlay does everything else (passes, the race).
+// Sensor node: the Nano Every in the sensor unit. Timestamps every change on its 3 sensor inputs
+// and sends them to the base station; the Pi does everything else (passes, the race).
 //
-// Wiring (input index = lane * 3 + signal, as in radio_protocol.h):
-//   D2 lane 1 BACK    D3 lane 1 FORWARD    D4 lane 1 ALIGN
-//   D5 lane 2 BACK    D6 lane 2 FORWARD    D7 lane 2 ALIGN
+// Wiring: three sensor inputs, sent as lane 1 (radio_protocol.h has room for two lanes; lane 2's
+// inputs are never active, and the Pi has lane 2 off in LANE_ENABLED):
+//   D2 BACK    D3 FORWARD    D4 ALIGN
 //   D8 radio IRQ, D9 CE, D10 CSN, D11-13 SPI (rf24_setup.h)
 // Inputs must be 0-5 V: a 12 V sensor output needs an optocoupler or a divider.
 //
@@ -23,12 +23,21 @@
 using namespace radio;
 
 // ---------- settings ----------
-constexpr uint8_t INPUT_PINS[kInputs] = { 2, 3, 4, 5, 6, 7 };
+constexpr uint8_t kPins = 3;                              // BACK, FORWARD, ALIGN
+
+// sensor nano pins
+// D2 -> back
+// D3 -> forward
+// D4 -> aligned
+// D8 radio IRQ, D9 CE, D10 CSN, D11-13 SPI (rf24_setup.h)
+
+constexpr uint8_t INPUT_PINS[kPins] = { 2, 3, 4 };
 constexpr bool    ACTIVE_HIGH = true;    // TODO: match the sensors (false = active when pulled low)
 constexpr uint8_t INPUT_MODE  = INPUT;   // TODO: INPUT_PULLUP for open-collector sensor outputs
 constexpr int     EEPROM_BOOT = 0;
 
 RF24 rf(PIN_RF_CE, PIN_RF_CSN);
+bool radio_ok = false;   // set up and answering; retried from loop() until it is
 SerialCmd cmd;
 uint8_t boot_id;
 
@@ -142,7 +151,6 @@ static void print_new_edges() {
     while (printed != q_head) {
         const uint8_t code = q_code[printed];
         Serial.print(F("edge #")); Serial.print(seq++);
-        Serial.print(F(" lane ")); Serial.print((code & 0x0F) / 3 + 1);
         Serial.print(signal_name(code & 0x0F));
         Serial.print(code & kEdgeRising ? F("on  ") : F("off "));
         Serial.println(q_time[printed]);
@@ -161,10 +169,10 @@ static void print_status() {
 #ifdef RUFF_STANDALONE
     Serial.println(F("radio: off (Nano test build)"));
 #else
-    Serial.println(F("radio: ok"));    // setup() doesn't finish until it is
+    Serial.println(radio_ok ? F("radio: ok") : F("radio: NOT ANSWERING (wiring? 3.3 V supply?)"));
 #endif
-    for (uint8_t i = 0; i < kInputs; ++i) {
-        Serial.print(F("  lane ")); Serial.print(i / 3 + 1); Serial.print(signal_name(i));
+    for (uint8_t i = 0; i < kPins; ++i) {
+        Serial.print(F(" ")); Serial.print(signal_name(i));
         Serial.println(levels & (1 << i) ? F("ACTIVE") : F("off"));
     }
     Serial.print(F("edges waiting to send: ")); Serial.print((q_head - q_tail) & (QUEUE - 1));
@@ -193,35 +201,39 @@ static void handle_command() {
 }
 
 // ---------- setup / loop ----------
-void setup() {
-    Serial.begin(kSerialBaud);
-    boot_id = next_boot_id(EEPROM_BOOT);
-
-    for (uint8_t i = 0; i < kInputs; ++i) {
-        pinMode(INPUT_PINS[i], INPUT_MODE);
-        if (active(i)) levels |= 1 << i;   // starting levels are reported by the first heartbeat
-    }
-    attachInterrupt(digitalPinToInterrupt(INPUT_PINS[0]), on_change<0>, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(INPUT_PINS[1]), on_change<1>, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(INPUT_PINS[2]), on_change<2>, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(INPUT_PINS[3]), on_change<3>, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(INPUT_PINS[4]), on_change<4>, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(INPUT_PINS[5]), on_change<5>, CHANGE);
-
-#ifdef RUFF_STANDALONE
-    Serial.print(F("sensor node: ready (NANO TEST build, radio off), boot ")); Serial.println(boot_id);
-    Serial.println(F("Trigger each sensor: every change is printed."));
-#else
-    while (!setup_radio(rf)) {
-        Serial.println(F("sensor node: radio not answering, check its wiring and 3.3 V supply"));
-        delay(1000);
-    }
+#ifndef RUFF_STANDALONE
+// Edges keep queueing while the radio is down; they go out once it answers.
+static bool start_radio() {
+    radio_ok = setup_radio(rf);
+    if (!radio_ok) return false;
     rf.maskIRQ(true, true, false);     // IRQ pin only for "received"
     pinMode(PIN_RF_IRQ, INPUT);
     attachInterrupt(digitalPinToInterrupt(PIN_RF_IRQ), on_radio_irq, FALLING);
     rf.openWritingPipe(kBaseAddress);
     rf.openReadingPipe(1, kSensorNodeAddress);
     rf.startListening();
+    return true;
+}
+#endif
+
+void setup() {
+    Serial.begin(kSerialBaud);
+    boot_id = next_boot_id(EEPROM_BOOT);
+
+    for (uint8_t i = 0; i < kPins; ++i) {
+        pinMode(INPUT_PINS[i], INPUT_MODE);
+        if (active(i)) levels |= 1 << i;   // starting levels are reported by the first heartbeat
+    }
+    attachInterrupt(digitalPinToInterrupt(INPUT_PINS[0]), on_change<0>, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(INPUT_PINS[1]), on_change<1>, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(INPUT_PINS[2]), on_change<2>, CHANGE);
+
+#ifdef RUFF_STANDALONE
+    Serial.print(F("sensor node: ready (NANO TEST build, radio off), boot ")); Serial.println(boot_id);
+    Serial.println(F("Trigger each sensor: every change is printed."));
+#else
+    if (!start_radio())
+        Serial.println(F("sensor node: radio not answering, check its wiring and 3.3 V supply (retrying)"));
 #ifdef RUFF_TEST
     Serial.print(F("sensor node: ready (PI SYSTEM TEST build), boot ")); Serial.println(boot_id);
 #else
@@ -242,7 +254,19 @@ void loop() {
 }
 #else
 void loop() {
-    static uint32_t last_hb = 0;
+    static uint32_t last_hb = 0, last_retry = 0;
+
+    if (!radio_ok) {
+        if (millis() - last_retry >= 1000) {
+            last_retry = millis();
+            if (start_radio()) Serial.println(F("sensor node: radio ok"));
+        }
+#ifdef RUFF_TEST
+        print_new_edges();
+#endif
+        if (cmd.poll()) handle_command();
+        return;
+    }
 
     // a sync ping: answer at once, with the time the radio's IRQ fired
     while (rf.available()) {

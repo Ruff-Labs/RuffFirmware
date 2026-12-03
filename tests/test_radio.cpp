@@ -310,7 +310,9 @@ TEST(tree_lights_table_has_unique_names_and_outputs) {
 }
 
 TEST(tree_lights_has_every_light_the_race_uses) {
-    for (const char* name : { "left_align", "center_ready", "right_align", "blue", "yellow_1", "yellow_2",
+    for (const char* name : { "green_left_align", "green_both_align", "green_right_align",
+                              "left_blue", "right_blue", "left_yellow_1", "right_yellow_1",
+                              "left_yellow_2", "right_yellow_2",
                               "left_red", "right_red", "left_green", "right_green" }) {
         bool found = false;
         for (const tree::Light& l : tree::kLights) found |= std::strcmp(l.id, name) == 0;
@@ -320,7 +322,7 @@ TEST(tree_lights_has_every_light_the_race_uses) {
 
 TEST(set_lights_and_lights_sent_frames_round_trip) {
     SerialSetLights set;
-    set.seq = 7; set.a = 0x09; set.b = 0x10;          // right_green + left_red, left_green
+    set.seq = 7; set.a = 0x09; set.b = 0x10;          // left_red + left_yellow_2, right_green
     SerialLightsSent sent;
     sent.seq = 7; sent.acked = 1; sent.t_tx_us = 0xFFFFFF00u; sent.t_ack_us = 0x00000200u;
 

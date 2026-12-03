@@ -61,6 +61,40 @@ Item {
                 from: 1; to: 10; value: 3
                 implicitHeight: Theme.touchTarget
                 editable: false
+
+                // dark, like the text fields above (the Basic style's default is white)
+                background: Rectangle {
+                    implicitWidth: 160
+                    radius: Theme.radius - 4
+                    color: Theme.surface
+                    border.color: Theme.border
+                }
+                contentItem: Text {
+                    text: heatsSpin.displayText
+                    color: Theme.textPrimary
+                    font.pixelSize: Theme.fontBody
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                down.indicator: Rectangle {
+                    x: 0
+                    height: parent.height
+                    implicitWidth: Theme.touchTarget
+                    radius: Theme.radius - 4
+                    color: heatsSpin.down.pressed ? Theme.border : Theme.surfaceHover
+                    opacity: heatsSpin.value > heatsSpin.from ? 1 : 0.4
+                    Text { anchors.centerIn: parent; text: "\u2212"; color: Theme.textPrimary; font.pixelSize: Theme.fontTitle }
+                }
+                up.indicator: Rectangle {
+                    x: parent.width - width
+                    height: parent.height
+                    implicitWidth: Theme.touchTarget
+                    radius: Theme.radius - 4
+                    color: heatsSpin.up.pressed ? Theme.border : Theme.surfaceHover
+                    opacity: heatsSpin.value < heatsSpin.to ? 1 : 0.4
+                    Text { anchors.centerIn: parent; text: "+"; color: Theme.textPrimary; font.pixelSize: Theme.fontTitle }
+                }
             }
 
             Item { Layout.fillHeight: true }

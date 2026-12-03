@@ -93,6 +93,16 @@ void VirtualRemote::restartSoftware() {
     send(&byte, 1, QStringLiteral("RESTART"));
 }
 
+void VirtualRemote::powerOff() {
+    const char byte = static_cast<char>(protocol::Command::PowerOff);
+    send(&byte, 1, QStringLiteral("POWER OFF"));
+}
+
+void VirtualRemote::reboot() {
+    const char byte = static_cast<char>(protocol::Command::Reboot);
+    send(&byte, 1, QStringLiteral("REBOOT"));
+}
+
 void VirtualRemote::send(const char* data, qint64 size, const QString& what) {
     if (socket_.writeDatagram(data, size, host_, protocol::kRemotePort) != size)
         qWarning() << "virtual remote: send failed:" << socket_.errorString();

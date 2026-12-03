@@ -60,6 +60,7 @@ ApplicationWindow {
             Layout.preferredWidth: Theme.sidebarWidth
             currentRoute: window.currentRoute
             onNavigate: (route) => window.navigateTo(route)
+            onPowerRequested: powerDialog.open()
         }
 
         ColumnLayout {
@@ -98,6 +99,78 @@ ApplicationWindow {
         z: 99
         active: onScreenKeyboard
         source: "KeyboardPanel.qml"
+    }
+
+    // Sidebar power button: shut down or reboot the Pi. The firmware does it (it runs as root), so
+    // it only works while the firmware is running.
+    Dialog {
+        id: powerDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: 460
+        modal: true
+        padding: Theme.spacingLg
+        property string sent: ""   // "" = asking, else what was sent ("off" / "reboot")
+        onAboutToShow: sent = ""
+
+        background: Rectangle {
+            radius: Theme.radius
+            color: Theme.surface
+            border.color: Theme.border
+        }
+
+        contentItem: ColumnLayout {
+            spacing: Theme.spacingMd
+
+            Text {
+                Layout.fillWidth: true
+                text: powerDialog.sent === "off"    ? "Shutting down"
+                    : powerDialog.sent === "reboot" ? "Restarting the Pi"
+                    : "Power"
+                color: Theme.textPrimary
+                font.pixelSize: Theme.fontTitle
+                font.bold: true
+            }
+            Text {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: !backend.connected && !powerDialog.sent ? Theme.danger : Theme.textMuted
+                font.pixelSize: Theme.fontBody
+                text: powerDialog.sent === "off"
+                      ? "Wait until the Pi's green light stops flashing (about 20 s), then it's safe to unplug."
+                    : powerDialog.sent === "reboot"
+                      ? "The screen goes blank and comes back in about a minute."
+                    : !backend.connected
+                      ? "The firmware isn't running, so the Pi can't be shut down from here. Unplugging it now could damage the SD card."
+                    : backend.raceActive
+                      ? "A heat is running and will be lost."
+                      : "Shut the Pi down before unplugging it."
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.spacingSm
+                spacing: Theme.spacingSm
+                visible: !powerDialog.sent
+                AppButton {
+                    Layout.fillWidth: true
+                    text: "Cancel"
+                    onClicked: powerDialog.close()
+                }
+                AppButton {
+                    Layout.fillWidth: true
+                    text: "Restart Pi"
+                    enabled: backend.connected
+                    onClicked: { virtualRemote.reboot(); powerDialog.sent = "reboot" }
+                }
+                AppButton {
+                    Layout.fillWidth: true
+                    text: "Power off"
+                    variant: "danger"
+                    enabled: backend.connected
+                    onClicked: { virtualRemote.powerOff(); powerDialog.sent = "off" }
+                }
+            }
+        }
     }
 
     // Escape / hardware back button

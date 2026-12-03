@@ -76,6 +76,8 @@ bool VirtualRemote::next(RemoteCmd& cmd, uint64_t& t_ns, Payload& payload) {
             case Command::Abort:     cmd = RemoteCmd::Abort;     break;
             case Command::ResetRace: cmd = RemoteCmd::ResetRace; break;
             case Command::Restart:   cmd = RemoteCmd::Restart;   break;
+            case Command::PowerOff:  cmd = RemoteCmd::PowerOff;  break;
+            case Command::Reboot:    cmd = RemoteCmd::Reboot;    break;
             case Command::SetupRace: {
                 protocol::SetupPacket p;
                 if (!read_packet(buf, n, p, "setup")) continue;

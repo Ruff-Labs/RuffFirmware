@@ -98,19 +98,19 @@ static protocol::RaceSetup setup(const char* left, const char* right, int heats)
 TEST(sm_boots_to_idle_with_lights_off) {
     Rig r;
     CHECK(r.m.state == RaceState::Idle);
-    CHECK(!light("center_ready") && !light("left_red") && !light("left_green"));
+    CHECK(!light("green_both_align") && !light("left_red") && !light("left_green"));
 }
 
 TEST(sm_ready_needs_both_lanes_aligned_and_judge_ready) {
     Rig r;
     r.align(true, false); fake().ready_latched = true; r.step(5);
     CHECK(r.m.state == RaceState::Idle);       // lane 2 not aligned
-    CHECK(light("left_align") && !light("right_align"));
+    CHECK(light("green_left_align") && !light("green_right_align"));
     r.align(true, true); fake().ready_latched = false; r.step(5);
     CHECK(r.m.state == RaceState::Idle);       // judge not ready
     fake().ready_latched = true; r.step(2);
     CHECK(r.m.state == RaceState::Ready);
-    CHECK(light("center_ready"));
+    CHECK(light("green_both_align"));
 }
 
 TEST(sm_ready_drops_to_idle_when_a_lane_loses_alignment) {
@@ -118,7 +118,7 @@ TEST(sm_ready_drops_to_idle_when_a_lane_loses_alignment) {
     r.ready();
     r.align(true, false); r.step();
     CHECK(r.m.state == RaceState::Idle);
-    CHECK(!light("center_ready"));
+    CHECK(!light("green_both_align"));
 }
 
 TEST(sm_start_is_ignored_unless_ready) {
@@ -131,14 +131,14 @@ TEST(sm_light_sequence_one_second_each_then_green) {
     Rig r;
     r.ready(); r.start();
     r.step();                                   // Sequence entry
-    CHECK(light("blue") && !light("center_ready") && !light("left_align"));
+    CHECK(light("left_blue") && light("right_blue") && !light("green_both_align") && !light("green_left_align"));
     r.step(1000);
-    CHECK(!light("blue") && light("yellow_1"));
+    CHECK(!light("left_blue") && !light("right_blue") && light("left_yellow_1") && light("right_yellow_1"));
     r.step(1000);
-    CHECK(!light("yellow_1") && light("yellow_2"));
+    CHECK(!light("left_yellow_1") && !light("right_yellow_1") && light("left_yellow_2") && light("right_yellow_2"));
     r.step(1000);
     CHECK(r.m.state == RaceState::Running);
-    CHECK(!light("yellow_2") && light("left_green") && light("right_green"));
+    CHECK(!light("left_yellow_2") && !light("right_yellow_2") && light("left_green") && light("right_green"));
     CHECK(r.timer.running());
 }
 
@@ -328,7 +328,7 @@ TEST(sm_one_lane_mode_starts_without_the_disabled_lane) {
     fake().lane_enabled[RIGHT] = false;
     r.align(true, false); fake().ready_latched = true; r.step(2);
     CHECK(r.m.state == RaceState::Ready);       // lane 2 isn't waited for
-    CHECK(light("left_align") && !light("right_align"));
+    CHECK(light("green_left_align") && !light("green_right_align"));
     r.step(); r.start(); r.go_green();
     r.advance_to_ms_after_green(200); r.dog(LEFT);
     for (int ms : { 4000, 8000, 12000, 16000 }) { r.advance_to_ms_after_green(ms); r.dog(LEFT); }

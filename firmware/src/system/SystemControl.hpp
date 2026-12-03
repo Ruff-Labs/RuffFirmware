@@ -13,6 +13,8 @@
 //            Settings screen says so instead of failing silently.
 //   Restart  systemctl --no-block restart gui firmware: the GUI and this program come back
 //            in a few seconds.
+//   Power    systemctl --no-block poweroff / reboot: the sidebar's power button, so the Pi can be
+//            shut down without ssh.
 //
 // Programs are started directly with an argument list, never through a shell, so an SSID or
 // password can't inject commands. The password is never logged.
@@ -31,12 +33,14 @@ public:
 
     void   set_wifi(const protocol::WifiConfig& cfg);   // ignored, with a message, while one is running
     void   restart_software();
+    void   power(bool reboot);     // shut down (false) or reboot (true) the Pi
     Status status() const;
 
 private:
     void worker();
     void do_wifi(const protocol::WifiConfig& cfg);
     void do_restart();
+    void do_power(bool reboot);
     void refresh_ssid();           // every REFRESH_EVERY, so the Settings screen shows the current network
     void set_status(protocol::NetOp op, const std::string& message);
 
@@ -45,6 +49,7 @@ private:
     bool                    running_ = true;
     std::optional<protocol::WifiConfig> wifi_job_;
     bool                    restart_job_ = false;
+    std::optional<bool>     power_job_;          // true = reboot, false = power off
     Status                  status_;
     std::string             wifi_connection_;   // NetworkManager connection name of the active Wi-Fi
     bool                    warned_no_nmcli_ = false;

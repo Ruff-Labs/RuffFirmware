@@ -11,20 +11,25 @@ constexpr auto FINISHED_HOLD = 5s;        // the winner light stays this long if
 constexpr auto STATUS_EVERY = 50ms;
 
 // light names per lane (nano/include/tree_lights.h)
-const char* ALIGN_LIGHT[2] = { "left_align", "right_align" };
+const char* ALIGN_LIGHT[2] = { "green_left_align", "green_right_align" };
 const char* RED_LIGHT[2] = { "left_red", "right_red" };
 const char* GREEN_LIGHT[2] = { "left_green", "right_green" };
+const char* READY_LIGHT = "green_both_align";   // both lanes aligned and the judge pressed READY
 
-// the lights before green, one per step
-struct SeqStep { const char* light; std::chrono::milliseconds dur; };
+// the lights before green, one step at a time; each step is one color on both sides of the tree
+struct SeqStep { const char* lights[2]; std::chrono::milliseconds dur; };
 const SeqStep SEQUENCE[] = {
-    { "blue",     1000ms },
-    { "yellow_1", 1000ms },
-    { "yellow_2", 1000ms },
+    { { "left_blue",     "right_blue"     }, 1000ms },
+    { { "left_yellow_1", "right_yellow_1" }, 1000ms },
+    { { "left_yellow_2", "right_yellow_2" }, 1000ms },
 };
 constexpr int SEQ_LEN = sizeof(SEQUENCE) / sizeof(SEQUENCE[0]);
 
 // ---------- helpers ----------
+static void show_step(LightTree& tree, int step, bool on) {
+    for (const char* light : SEQUENCE[step].lights) tree.set(light, on);
+}
+
 static void show_alignment(LightTree& tree, const RaceInputs& in) {
     for (int lane : { LEFT, RIGHT })
         tree.set(ALIGN_LIGHT[lane], in.lane_in_use[lane] && in.lane_aligned[lane]);
@@ -126,11 +131,11 @@ void race_tick(RaceMachine& m, const RaceInputs& in, LightTree& tree, Sensors& s
             break;
 
         case RaceState::Ready:
-            if (entering) tree.on("center_ready");
+            if (entering) tree.on(READY_LIGHT);
             show_alignment(tree, in);
 
             if (!in.judge_ready || !lanes_aligned(in)) {
-                tree.off("center_ready");
+                tree.off(READY_LIGHT);
                 m.state = RaceState::Idle;
             } else if (in.start_pressed) {
                 m.state = RaceState::Sequence;
@@ -139,12 +144,12 @@ void race_tick(RaceMachine& m, const RaceInputs& in, LightTree& tree, Sensors& s
 
         case RaceState::Sequence:
             if (entering) {
-                tree.offGroup({ "left_align", "right_align", "center_ready" });
+                tree.offGroup({ ALIGN_LIGHT[LEFT], ALIGN_LIGHT[RIGHT], READY_LIGHT });
                 sensors.reset();
                 m.seq_step = 0;
                 m.step_started = now;
                 m.data.broke_early[LEFT] = m.data.broke_early[RIGHT] = false;
-                tree.on(SEQUENCE[0].light);
+                show_step(tree, 0, true);
 
                 timer.reset();   // a restart after a false start mustn't keep the aborted start's time
                 Clock::duration seq_tot{};
@@ -167,7 +172,7 @@ void race_tick(RaceMachine& m, const RaceInputs& in, LightTree& tree, Sensors& s
                         if (m.data.broke_early[lane] && m.data.false_starts[lane] == 0)
                             m.data.false_starts[lane] = 1;
 
-                    tree.off(SEQUENCE[m.seq_step].light);
+                    show_step(tree, m.seq_step, false);
                     m.state = RaceState::FalseStart;
                     break;
                 }
@@ -176,9 +181,9 @@ void race_tick(RaceMachine& m, const RaceInputs& in, LightTree& tree, Sensors& s
 
             if (now - m.step_started >= SEQUENCE[m.seq_step].dur) {
 
-                tree.off(SEQUENCE[m.seq_step].light);
+                show_step(tree, m.seq_step, false);
                 if (++m.seq_step < SEQ_LEN) {
-                    tree.on(SEQUENCE[m.seq_step].light);
+                    show_step(tree, m.seq_step, true);
                     m.step_started = now;
                 } else {
 
@@ -292,6 +297,8 @@ void poll_inputs(Sensors& sensors, Remote& remote, RaceInputs& in) {
     in.setup         = r.setup;
     in.wifi          = r.wifi;
     in.restart       = r.restart;
+    in.power_off     = r.power_off;
+    in.reboot        = r.reboot;
 }
 
 // ---------- GUI status ----------
@@ -362,6 +369,11 @@ void run_race(LightTree& tree, Sensors& sensors, Remote& remote,
             health.update(lane, in.lane_aligned[lane], in.forward_high[lane], in.back_high[lane], now);
         if (in.wifi)    sys.set_wifi(*in.wifi);
         if (in.restart) sys.restart_software();
+        if (in.power_off || in.reboot) {
+            tree.allOff();   // the tree node keeps its last state, so blank it before we go
+            tree.flush();
+            sys.power(in.reboot);
+        }
 
         if (m.state != sent_state || now - sent_at >= STATUS_EVERY) {
             gui.send(make_status(m, in, timer, health, sys.status(), now));

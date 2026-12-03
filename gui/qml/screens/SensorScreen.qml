@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import BoardGui
 
 // Live sensor signals per lane (from backend): alignment, the FORWARD and BACK beams, and any
-// fault the firmware spotted (SensorHealth.hpp). A lane turned off in LANE_PINS shows as not wired.
+// fault the firmware spotted (SensorHealth.hpp). A lane turned off in LANE_ENABLED (SensorEvents.hpp) shows as not wired.
 Item {
     id: root
     property string title: "Sensors"
@@ -60,7 +60,7 @@ Item {
                         Text {
                             visible: !inUse
                             Layout.fillWidth: true
-                            text: "Not wired (turned off in LANE_PINS): races run without this lane"
+                            text: "Not wired (turned off in LANE_ENABLED): races run without this lane"
                             color: Theme.textMuted
                             font.pixelSize: Theme.fontSmall
                             wrapMode: Text.WordWrap

@@ -76,6 +76,8 @@ enum class Command : uint8_t {
     SetupRace = 7,   // SetupPacket: lane names + heats, then Reset Race (ignored mid-heat)
     SetWifi   = 8,   // WifiPacket: join a Wi-Fi network (nmcli, run by the firmware as root)
     Restart   = 9,   // restart the race software (firmware + GUI services)
+    PowerOff  = 10,  // shut the Pi down (sidebar power button)
+    Reboot    = 11,  // reboot the Pi
 };
 
 #pragma pack(push, 1)
@@ -114,7 +116,7 @@ struct RaceStatus {
     double   clock_ms    = 0.0;            // Timer::elapsed_ms(): negative in countdown, frozen after STOP
     int8_t   winner      = -1;             // -1 = none, else lane index
 
-    uint8_t  lane_in_use[kNumLanes]  = {};  // enabled in LANE_PINS (0 = not wired, one-lane mode)
+    uint8_t  lane_in_use[kNumLanes]  = {};  // enabled in LANE_ENABLED (0 = not wired, one-lane mode)
     uint8_t  aligned[kNumLanes]      = {};  // ALIGN high
     uint8_t  forward[kNumLanes]      = {};  // FORWARD broken right now
     uint8_t  back[kNumLanes]         = {};  // BACK broken right now

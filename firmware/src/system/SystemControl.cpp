@@ -123,6 +123,14 @@ void SystemControl::restart_software() {
     cv_.notify_one();
 }
 
+void SystemControl::power(bool reboot) {
+    {
+        std::lock_guard<std::mutex> lk(mtx_);
+        power_job_ = reboot;
+    }
+    cv_.notify_one();
+}
+
 SystemControl::Status SystemControl::status() const {
     std::lock_guard<std::mutex> lk(mtx_);
     return status_;
@@ -140,13 +148,16 @@ void SystemControl::worker() {
     for (;;) {
         std::optional<protocol::WifiConfig> wifi;
         bool restart = false;
+        std::optional<bool> power;
         {
             std::unique_lock<std::mutex> lk(mtx_);
-            cv_.wait_for(lk, REFRESH_EVERY, [this] { return !running_ || wifi_job_ || restart_job_; });
+            cv_.wait_for(lk, REFRESH_EVERY, [this] { return !running_ || wifi_job_ || restart_job_ || power_job_; });
             if (!running_) return;
             wifi.swap(wifi_job_);
             std::swap(restart, restart_job_);
+            power.swap(power_job_);
         }
+        if (power) { do_power(*power); continue; }   // nothing else matters now
         if (restart) do_restart();
         if (wifi)    do_wifi(*wifi);
         refresh_ssid();
@@ -158,6 +169,13 @@ void SystemControl::do_restart() {
     // --no-block: systemd does the restart after this returns, so stopping us doesn't cut it short
     if (run({ "systemctl", "--no-block", "restart", "gui.service", "firmware.service" }) != 0)
         std::fprintf(stderr, "system: systemctl restart failed\n");
+}
+
+void SystemControl::do_power(bool reboot) {
+    std::printf("system: %s the Pi (requested from the GUI)\n", reboot ? "rebooting" : "shutting down");
+    // --no-block: systemd stops us (SIGTERM, lights off) as part of the shutdown
+    if (run({ "systemctl", "--no-block", reboot ? "reboot" : "poweroff" }) != 0)
+        std::fprintf(stderr, "system: systemctl %s failed\n", reboot ? "reboot" : "poweroff");
 }
 
 void SystemControl::refresh_ssid() {

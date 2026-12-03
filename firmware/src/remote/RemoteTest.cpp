@@ -12,7 +12,7 @@
 //
 // --lights is the whole remote -> BeaglePlay -> wireless tree path, without sensors (the real race
 // won't start until the dogs are aligned):
-//   READY   center_ready on/off
+//   READY   green_both_align on/off
 //   START   (READY on) blue, yellow, yellow, 1 s each, then both greens
 //   STOP    greens off      RESET / ABORT  everything off, READY cleared
 #include "light_tree/LightTree.hpp"
@@ -66,7 +66,12 @@ int main(int argc, char** argv) {
     }
 
     // the mock start sequence
-    const char* const STEPS[] = { "blue", "yellow_1", "yellow_2" };
+    const char* const STEPS[] = { "blue", "yellow_1", "yellow_2" };   // each one both sides
+    const auto step_lights = [&](int s, bool on) {
+        const std::string c = STEPS[s];
+        tree->set("left_" + c, on);
+        tree->set("right_" + c, on);
+    };
     int      step = -1;          // -1 = not running, 0..2 = STEPS[step] on, 3 = greens on
     uint64_t step_ns = 0;
     bool     ready = false;
@@ -83,13 +88,13 @@ int main(int argc, char** argv) {
         if (in.judge_ready != ready) {
             ready = in.judge_ready;
             std::printf("%10.1f ms  READY %s\n", ms(now), ready ? "on" : "off");
-            if (tree && step < 0) tree->set("center_ready", ready);
+            if (tree && step < 0) tree->set("green_both_align", ready);
         }
         if (in.start_pressed) {
             std::printf("%10.1f ms  START%s\n", ms(now), tree && !ready ? "  (ignored: READY is off)" : "");
             if (tree && ready && step < 0) {
-                tree->off("center_ready");
-                tree->on(STEPS[0]);
+                tree->off("green_both_align");
+                step_lights(0, true);
                 step = 0;
                 step_ns = now;
             }
@@ -110,8 +115,8 @@ int main(int argc, char** argv) {
         if (tree) {
             // the sequence: next step every second, then both greens
             if (step >= 0 && step < 3 && now - step_ns >= 1'000'000'000ull) {
-                tree->off(STEPS[step]);
-                if (++step < 3) tree->on(STEPS[step]);
+                step_lights(step, false);
+                if (++step < 3) step_lights(step, true);
                 else            tree->onGroup({ "left_green", "right_green" });
                 step_ns = now;
                 std::printf("%10.1f ms  lights: %s\n", ms(now), step < 3 ? STEPS[step] : "GREEN");

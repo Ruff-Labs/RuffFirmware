@@ -78,12 +78,15 @@ int main(int argc, char** argv) {
             tree.off(l.id);
         }
     } else {
-        tree.on("center_ready");                            show(tree, "center_ready");   run_for(tree, 1000);
-        tree.off("center_ready"); tree.on("blue");          show(tree, "blue");           run_for(tree, 1000);
-        tree.off("blue");         tree.on("yellow_1");      show(tree, "yellow_1");       run_for(tree, 1000);
-        tree.off("yellow_1");     tree.on("yellow_2");      show(tree, "yellow_2");       run_for(tree, 1000);
-        tree.off("yellow_2");
-        tree.onGroup({ "left_green", "right_green" });      show(tree, "both greens");    run_for(tree, 2000);
+        tree.on("green_both_align");                                  show(tree, "ready");       run_for(tree, 1000);
+        tree.off("green_both_align");
+        tree.onGroup({ "left_blue", "right_blue" });                  show(tree, "blue");        run_for(tree, 1000);
+        tree.offGroup({ "left_blue", "right_blue" });
+        tree.onGroup({ "left_yellow_1", "right_yellow_1" });          show(tree, "yellow 1");    run_for(tree, 1000);
+        tree.offGroup({ "left_yellow_1", "right_yellow_1" });
+        tree.onGroup({ "left_yellow_2", "right_yellow_2" });          show(tree, "yellow 2");    run_for(tree, 1000);
+        tree.offGroup({ "left_yellow_2", "right_yellow_2" });
+        tree.onGroup({ "left_green", "right_green" });                show(tree, "both greens"); run_for(tree, 2000);
     }
 
     tree.allOff();

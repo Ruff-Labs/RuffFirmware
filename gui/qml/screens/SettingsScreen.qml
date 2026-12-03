@@ -145,20 +145,52 @@ Item {
         }
     }
 
+    // styled like the power dialog (Main.qml): the Basic style's default is white
     Dialog {
         id: confirmRestart
-        anchors.centerIn: parent
-        modal: true
         title: "Restart the race software?"
-        standardButtons: Dialog.Yes | Dialog.Cancel
-        onAccepted: virtualRemote.restartSoftware()
-        Label {
-            width: 360
-            wrapMode: Text.WordWrap
-            color: Theme.textPrimary
-            text: backend.raceActive
-                  ? "A heat is running and will be lost. The screen goes blank for a few seconds."
-                  : "The screen goes blank for a few seconds while the firmware and this app restart."
+        header: Item {}   // the title is drawn in contentItem, in the app's style
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: 460
+        modal: true
+        padding: Theme.spacingLg
+        background: Rectangle {
+            radius: Theme.radius
+            color: Theme.surface
+            border.color: Theme.border
+        }
+        contentItem: ColumnLayout {
+            spacing: Theme.spacingMd
+            Text {
+                Layout.fillWidth: true
+                text: confirmRestart.title
+                color: Theme.textPrimary
+                font.pixelSize: Theme.fontTitle
+                font.bold: true
+                wrapMode: Text.WordWrap
+            }
+            Text {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: Theme.textMuted
+                font.pixelSize: Theme.fontBody
+                text: backend.raceActive
+                      ? "A heat is running and will be lost. The screen goes blank for a few seconds."
+                      : "The screen goes blank for a few seconds while the firmware and this app restart."
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.spacingSm
+                spacing: Theme.spacingSm
+                AppButton { Layout.fillWidth: true; text: "Cancel"; onClicked: confirmRestart.close() }
+                AppButton {
+                    Layout.fillWidth: true
+                    text: "Restart"
+                    variant: "danger"
+                    onClicked: { virtualRemote.restartSoftware(); confirmRestart.close() }
+                }
+            }
         }
     }
 }

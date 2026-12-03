@@ -16,7 +16,7 @@
 
 // Race state machine. One heat:
 //   Idle        every wired lane aligned + judge READY   -> Ready (center light on)
-//               (one-lane mode: a lane disabled in LANE_PINS isn't waited for; it ends up DNF)
+//               (one-lane mode: a lane disabled in LANE_ENABLED isn't waited for; it ends up DNF)
 //   Ready       START                                    -> Sequence
 //   Sequence    blue, yellow, yellow (1 s each), green   -> Running (race clock = 0 at green)
 //               a dog breaks the beam early (1st false start) -> FalseStart
@@ -58,6 +58,8 @@ struct RaceInputs {
     std::optional<protocol::RaceSetup>  setup;   // GUI Setup screen -> new race
     std::optional<protocol::WifiConfig> wifi;    // GUI Settings -> SystemControl (not the race)
     bool     restart       = false;              // GUI Settings -> SystemControl
+    bool     power_off     = false;              // GUI power button -> SystemControl
+    bool     reboot        = false;
 
     // sensors
     bool     sensors_online  = true;             // false = radio link down: levels read as clear/unaligned

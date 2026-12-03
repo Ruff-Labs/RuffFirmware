@@ -163,17 +163,35 @@ void sendStatus() {
 }
 
 // ---------- commands ----------
-// Lights each output one at a time so you can confirm the mapping.
-void testSequence() {
-    for (uint8_t n = 1; n <= kNumLights; n++) {
+// The `test` and `groups` walk-throughs run a step at a time from loop(), so the radio and the
+// serial commands keep working while they run. A command that switches lights stops them.
+enum class Walk : uint8_t { None, Lights, Groups };
+Walk     walk = Walk::None;
+uint8_t  walk_step = 0;
+uint32_t walk_next_ms = 0;
+
+void startWalk(Walk w) {
+    walk = w;
+    walk_step = 0;
+    walk_next_ms = millis();    // first step on the next loop()
+}
+
+void stopWalk() { walk = Walk::None; }
+
+// Lights each output one at a time so you can confirm the mapping: one step.
+void testStep() {
+    if (walk_step >= kNumLights) {
         allOff();
-        setLight(n, true);
-        Serial.print(F("Light ")); Serial.print(n);
-        Serial.print(F(" should be: ")); Serial.println(kLights[n - 1].label);
-        delay(1500);
+        Serial.println(F("Test done."));
+        stopWalk();
+        return;
     }
+    const uint8_t n = ++walk_step;
     allOff();
-    Serial.println(F("Test done."));
+    setLight(n, true);
+    Serial.print(F("Light ")); Serial.print(n);
+    Serial.print(F(" should be: ")); Serial.println(kLights[n - 1].label);
+    walk_next_ms = millis() + 1500;
 }
 
 // Color groups, both sides together, so you can check each color's wiring.
@@ -198,14 +216,24 @@ void showGroup(const Group& g) {
     printLightsOn();
 }
 
-// Each group in turn, 2 s each.
-void groupTest() {
-    for (const Group& g : kGroups) {
-        showGroup(g);
-        delay(2000);
+constexpr uint8_t kNumGroups = sizeof(kGroups) / sizeof(kGroups[0]);
+
+// Each group in turn, 2 s each: one step.
+void groupStep() {
+    if (walk_step >= kNumGroups) {
+        allOff();
+        Serial.println(F("Group test done."));
+        stopWalk();
+        return;
     }
-    allOff();
-    Serial.println(F("Group test done."));
+    showGroup(kGroups[walk_step++]);
+    walk_next_ms = millis() + 2000;
+}
+
+void runWalk() {
+    if (walk == Walk::None || int32_t(millis() - walk_next_ms) < 0) return;
+    if (walk == Walk::Lights) testStep();
+    else                      groupStep();
 }
 
 const Group* findGroup(const char* line) {
@@ -245,6 +273,8 @@ void printHelp() {
 }
 
 void handleCommand() {
+    // a command that switches lights ends a running `test` / `groups`; status and list don't
+    if (!cmd.is("status") && !cmd.is("list")) stopWalk();
     if (cmd.starts("on ")) {
         const long n = cmd.arg(3);
         if (n >= 1 && n <= kNumLights) setLight(n, true);
@@ -262,10 +292,10 @@ void handleCommand() {
         allOff(); Serial.println(F("All off"));
 
     } else if (cmd.is("test")) {
-        testSequence();
+        startWalk(Walk::Lights);
 
     } else if (cmd.is("groups")) {
-        groupTest();
+        startWalk(Walk::Groups);
 
     } else if (const Group* g = findGroup(cmd.line())) {
         showGroup(*g);
@@ -343,6 +373,7 @@ void loop() {
     }
 
     if (cmd.poll()) handleCommand();
+    runWalk();
 
 #if defined(RUFF_TEST) && !defined(RUFF_STANDALONE)
     static uint32_t last_stats = 0;

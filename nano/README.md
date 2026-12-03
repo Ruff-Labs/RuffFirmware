@@ -48,12 +48,9 @@ Wiring:
 
 | Pin    | Use                        |
 |--------|----------------------------|
-| D2     | Lane 1 BACK                |
-| D3     | Lane 1 FORWARD             |
-| D4     | Lane 1 ALIGN               |
-| D5     | Lane 2 BACK                |
-| D6     | Lane 2 FORWARD             |
-| D7     | Lane 2 ALIGN               |
+| D2     | BACK                       |
+| D3     | FORWARD                    |
+| D4     | ALIGN                      |
 | D8     | Radio IRQ                  |
 | D9/D10 | Radio CE / CSN             |
 | D11-13 | Radio SPI (MOSI/MISO/SCK)  |

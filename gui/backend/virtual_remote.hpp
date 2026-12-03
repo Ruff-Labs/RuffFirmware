@@ -34,6 +34,10 @@ public:
     // Settings screen "Restart": restart the firmware + GUI services (the screen goes blank briefly).
     Q_INVOKABLE void restartSoftware();
 
+    // Sidebar power button: shut down or reboot the Pi (done by the firmware, which runs as root).
+    Q_INVOKABLE void powerOff();
+    Q_INVOKABLE void reboot();
+
     QString host() const { return host_.toString(); }
     QString lastPress() const { return lastPress_; }
 

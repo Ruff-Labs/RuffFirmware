@@ -4,11 +4,12 @@ import BoardGui
 
 // Left navigation rail.
 // Top: brand block. Middle: nav items with one shared sliding indicator.
-// Bottom: compact system status footer.
+// Bottom: compact system status footer, and the power button.
 Rectangle {
     id: root
     property string currentRoute: "home"
     signal navigate(string route)
+    signal powerRequested()   // Main.qml opens the power dialog
 
     // Same tone as the window background; the 1px edge on the right is what
     // separates it from content. Keeps the sidebar quiet so content leads.
@@ -159,6 +160,8 @@ Rectangle {
                         color: Theme.textPrimary
                         font.pixelSize: Theme.fontSmall - 1
                         font.weight: Font.Medium
+                        wrapMode: Text.WordWrap   // "Firmware not running" is too wide for one line
+                        maximumLineCount: 2
                         elide: Text.ElideRight
                     }
                 }
@@ -170,6 +173,15 @@ Rectangle {
                     elide: Text.ElideRight
                 }
             }
+        }
+
+        // ---- Power: shut down / reboot the Pi without ssh ----
+        AppButton {
+            Layout.fillWidth: true
+            Layout.topMargin: Theme.spacingSm
+            text: "Power"
+            variant: "secondary"
+            onClicked: root.powerRequested()
         }
     }
 }

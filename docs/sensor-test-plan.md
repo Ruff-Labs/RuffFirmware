@@ -29,13 +29,13 @@ Work through the phases in order. Each one assumes the one before it passed. Log
 | Reflector (if retro) | ________ | |
 | Sensor node power | battery ___ / supply ___ | |
 
-**Signals per lane** (3 inputs each, 6 in total):
+**Sensor signals** (3 inputs on the sensor node):
 
-| Signal | Means when active | Node pin, lane 1 | Node pin, lane 2 |
-|---|---|---|---|
-| BACK | beam broken | D2 | D5 |
-| FORWARD | beam broken | D3 | D6 |
-| ALIGN | beam reflecting off the reflector across the lane (lane ready) | D4 | D7 |
+| Signal | Means when active | Node pin |
+|---|---|---|
+| BACK | beam broken | D2 |
+| FORWARD | beam broken | D3 |
+| ALIGN | beam reflecting off the reflector across the lane (lane ready) | D4 |
 
 A valid pass is FORWARD breaking, then BACK. BACK without FORWARD first is a dog going the wrong
 way and is ignored.

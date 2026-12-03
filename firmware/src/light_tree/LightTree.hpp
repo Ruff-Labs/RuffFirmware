@@ -15,8 +15,8 @@ class SerialLink;
 // tree, and setting a light to what it already is sends nothing.
 //
 // Names (nano/include/tree_lights.h, shared with the tree node):
-//   left_align, center_ready, right_align, blue, yellow_1, yellow_2,
-//   left_red, right_red, left_green, right_green, misc_left, misc_right
+//   left_/right_ + red, blue, yellow_1, yellow_2, green, misc
+//   green_left_align, green_right_align, green_both_align
 // The race sequence itself is run by the state machine (SEQUENCE[] in state_machine.cpp).
 //
 // Each packet carries the whole state, so a lost one is fixed by sending the state again:

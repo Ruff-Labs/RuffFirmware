@@ -156,6 +156,14 @@ void Remote::apply(RemoteCmd cmd, uint64_t t_ns, RemoteInputs& out) {
         out.restart = true;
         break;
 
+      case RemoteCmd::PowerOff:
+        out.power_off = true;
+        break;
+
+      case RemoteCmd::Reboot:
+        out.reboot = true;
+        break;
+
       case RemoteCmd::SetupRace:   // carry a payload: handled in poll()
       case RemoteCmd::SetWifi:
         break;
