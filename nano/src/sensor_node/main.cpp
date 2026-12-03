@@ -8,8 +8,12 @@
 // Inputs must be 0-5 V: a 12 V sensor output needs an optocoupler or a divider.
 //
 // Serial commands (115200 baud, any build): status  help
-// Test build (pio run -e sensor_node_test): also prints every input edge the moment it happens
-// (so the sensors can be checked with no base station at all), and radio stats every 2 s.
+//   Pi system build also: log  (radio stats every 2 s on/off, starts off; edges always print)
+// Builds (platformio.ini):
+//   sensor_node          regular: radio on, quiet
+//   sensor_node_test     Nano test: radio OFF; prints every input edge the moment it happens, so
+//                        the sensors can be checked with nothing else powered
+//   sensor_node_system   Pi full-system test: radio on, prints every edge and radio stats every 2 s
 #include <Arduino.h>
 #include <SPI.h>
 #include "radio_protocol.h"
@@ -30,6 +34,7 @@ uint8_t boot_id;
 
 // stats, for `status` and the test build
 uint16_t packets_sent = 0, packets_failed = 0;
+bool     log_on = false;               // `log`: radio stats every 2 s (Pi system build)
 
 // ---------- edge queue (written by the pin interrupts) ----------
 // Edges stay queued until the base station acknowledges them, so a radio dropout loses nothing:
@@ -153,7 +158,11 @@ static void print_new_edges() {
 
 static void print_status() {
     Serial.print(F("sensor node, boot ")); Serial.println(boot_id);
+#ifdef RUFF_STANDALONE
+    Serial.println(F("radio: off (Nano test build)"));
+#else
     Serial.println(F("radio: ok"));    // setup() doesn't finish until it is
+#endif
     for (uint8_t i = 0; i < kInputs; ++i) {
         Serial.print(F("  lane ")); Serial.print(i / 3 + 1); Serial.print(signal_name(i));
         Serial.println(levels & (1 << i) ? F("ACTIVE") : F("off"));
@@ -164,9 +173,23 @@ static void print_status() {
     Serial.print(F("   not acked: ")); Serial.println(packets_failed);
 }
 
+static void print_help() {
+#if defined(RUFF_TEST) && !defined(RUFF_STANDALONE)
+    Serial.println(F("Commands:  status   help   log (radio stats every 2 s on/off)"));
+#else
+    Serial.println(F("Commands:  status   help"));
+#endif
+}
+
 static void handle_command() {
     if (cmd.is("status")) print_status();
-    else                  Serial.println(F("Commands:  status   help"));
+#if defined(RUFF_TEST) && !defined(RUFF_STANDALONE)
+    else if (cmd.is("log")) {
+        log_on = !log_on;
+        Serial.println(log_on ? F("Radio stats on (type 'log' to stop)") : F("Radio stats off"));
+    }
+#endif
+    else                  print_help();
 }
 
 // ---------- setup / loop ----------
@@ -185,6 +208,10 @@ void setup() {
     attachInterrupt(digitalPinToInterrupt(INPUT_PINS[4]), on_change<4>, CHANGE);
     attachInterrupt(digitalPinToInterrupt(INPUT_PINS[5]), on_change<5>, CHANGE);
 
+#ifdef RUFF_STANDALONE
+    Serial.print(F("sensor node: ready (NANO TEST build, radio off), boot ")); Serial.println(boot_id);
+    Serial.println(F("Trigger each sensor: every change is printed."));
+#else
     while (!setup_radio(rf)) {
         Serial.println(F("sensor node: radio not answering, check its wiring and 3.3 V supply"));
         delay(1000);
@@ -196,13 +223,24 @@ void setup() {
     rf.openReadingPipe(1, kSensorNodeAddress);
     rf.startListening();
 #ifdef RUFF_TEST
-    Serial.print(F("sensor node: ready (TEST build), boot ")); Serial.println(boot_id);
+    Serial.print(F("sensor node: ready (PI SYSTEM TEST build), boot ")); Serial.println(boot_id);
 #else
     Serial.print(F("sensor node: ready, boot ")); Serial.println(boot_id);
 #endif
-    Serial.println(F("Commands:  status   help"));
+#endif  // RUFF_STANDALONE
+    print_help();
 }
 
+#ifdef RUFF_STANDALONE
+// Nano test: print each edge, then forget it (there's nobody to send it to).
+void loop() {
+    print_new_edges();
+    noInterrupts();
+    q_tail = q_head;
+    interrupts();
+    if (cmd.poll()) handle_command();
+}
+#else
 void loop() {
     static uint32_t last_hb = 0;
 
@@ -220,7 +258,7 @@ void loop() {
 #ifdef RUFF_TEST
     print_new_edges();
     static uint32_t last_stats = 0;
-    if (millis() - last_stats >= 2000) {
+    if (log_on && millis() - last_stats >= 2000) {
         last_stats = millis();
         Serial.print(F("--- packets acked ")); Serial.print(packets_sent);
         Serial.print(F(", not acked ")); Serial.print(packets_failed);
@@ -236,3 +274,4 @@ void loop() {
         if (send_heartbeat()) last_hb = millis();
     }
 }
+#endif  // RUFF_STANDALONE

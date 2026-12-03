@@ -6,9 +6,15 @@
 // node reports what it's showing (R_TREE_STATUS); if that's not what the BeaglePlay sent, it
 // sends it again.
 //
-// Serial commands (115200 baud, any build): on <1-12>  off <1-12>  all on  all off  test  list  status
+// Serial commands (115200 baud, any build): on <1-N>  off <1-N>  all on  all off  test  groups  list  status
+//   reds  blues  yellows  greens  whites  align  (that group on, the rest off)
 //   With the BeaglePlay running, a light you switch by hand is put back within ~200 ms.
-// Test build (pio run -e tree_node_test): also prints every radio packet, and radio stats every 2 s.
+// Pi system build only:  log  (radio printout every 2 s on/off, starts off)
+//   radio off / radio on  (ignore the Pi's light packets, so lights you switch by hand stay)
+// Builds (platformio.ini):
+//   tree_node          regular: radio on, the Pi switches the lights
+//   tree_node_test     Nano test: radio OFF, so only your typed commands switch the lights
+//   tree_node_system   Pi full-system test: radio on, prints every light packet and radio stats every 2 s
 //
 // Wiring:
 //   D4 -> Board A data (J3)     D7 -> Board B data (J3)
@@ -42,6 +48,8 @@ uint8_t   boot_id;
 uint8_t  state[2] = {0, 0};      // current output byte for board A and board B
 uint8_t  last_seq = 0;           // seq of the last R_LIGHTS applied
 bool     heard_base = false;
+bool     radio_paused = false;   // `radio off`: light packets are ignored
+bool     log_on = false;         // `log`: radio stats every 2 s (Pi system build)
 uint32_t last_packet_ms = 0;
 
 // stats, for `status` and the test build
@@ -54,7 +62,7 @@ void updateTree() {
     uint8_t b = ACTIVE_LOW ? ~state[1] : state[1];
 
     digitalWrite(LATCH, LOW);
-    for (int8_t i = 7; i >= 0; i--) {          // MSB first -> bit 0 ends up on Q0
+    for (int8_t i = 7; i >= 0; i--) {          // MSB first -> bit 0 ends up on QA
         digitalWrite(DATA_A, (a >> i) & 1);
         digitalWrite(DATA_B, (b >> i) & 1);
         digitalWrite(CLOCK, HIGH);
@@ -82,8 +90,8 @@ void allOff() { setBoards(0, 0); }
 void allOn()  { setBoards(tree::kBoardMask, tree::kBoardMask); }
 
 // ---------- serial printing ----------
-void printMask(uint8_t m) {
-    for (int8_t i = 5; i >= 0; i--) Serial.print((m >> i) & 1);
+void printMask(uint8_t m) {            // QH..QA
+    for (int8_t i = 7; i >= 0; i--) Serial.print((m >> i) & 1);
 }
 
 void printLightsOn() {
@@ -99,11 +107,13 @@ void printLightsOn() {
 
 // ---------- radio ----------
 void startRadio() {
+#ifndef RUFF_STANDALONE         // Nano test build: no radio
     radio_ok = setup_radio(rf);
     if (!radio_ok) return;
     rf.openWritingPipe(kBaseAddress);
     rf.openReadingPipe(1, kTreeNodeAddress);
     rf.startListening();
+#endif
 }
 
 void receive() {
@@ -113,6 +123,7 @@ void receive() {
         if (n == 0 || n > sizeof buf) { rf.flush_rx(); return; }   // corrupt length: flush
         rf.read(buf, n);
         if (buf[0] != R_LIGHTS || n < sizeof(RadioLights)) continue;
+        if (radio_paused) continue;
 
         const RadioLights& p = *reinterpret_cast<const RadioLights*>(buf);
         setBoards(p.a, p.b);
@@ -121,6 +132,7 @@ void receive() {
         last_packet_ms = millis();
         packets++;
 #ifdef RUFF_TEST
+        if (!log_on) continue;
         Serial.print(F("radio: lights #")); Serial.print(p.seq);
         Serial.print(F("  A=")); printMask(state[0]);
         Serial.print(F(" B=")); printMask(state[1]);
@@ -164,8 +176,51 @@ void testSequence() {
     Serial.println(F("Test done."));
 }
 
+// Color groups, both sides together, so you can check each color's wiring.
+// A light is in a group when its id contains the group's tag (tree_lights.h).
+// Typing a group's command (e.g. "reds") turns that group on and everything else off.
+struct Group { const char* cmd; const char* name; const char* tag; };
+const Group kGroups[] = {
+    { "reds",    "Reds",      "_red"    },
+    { "blues",   "Blues",     "_blue"   },
+    { "yellows", "Yellows",   "_yellow" },
+    { "greens",  "Greens",    "_green"  },   // left_green, right_green (not the align greens)
+    { "whites",  "Whites",    "_misc"   },
+    { "align",   "Alignment", "align"   },
+};
+
+void showGroup(const Group& g) {
+    uint8_t m[2] = {0, 0};
+    for (const tree::Light& l : kLights)
+        if (strstr(l.id, g.tag)) m[l.board] |= 1 << l.bit;
+    setBoards(m[0], m[1]);
+    Serial.print(g.name); Serial.print(F(": "));
+    printLightsOn();
+}
+
+// Each group in turn, 2 s each.
+void groupTest() {
+    for (const Group& g : kGroups) {
+        showGroup(g);
+        delay(2000);
+    }
+    allOff();
+    Serial.println(F("Group test done."));
+}
+
+const Group* findGroup(const char* line) {
+    for (const Group& g : kGroups)
+        if (strcmp(line, g.cmd) == 0) return &g;
+    return nullptr;
+}
+
 void printStatus() {
+#ifdef RUFF_STANDALONE
+    Serial.println(F("radio: off (Nano test build)"));
+#else
     Serial.print(F("radio: ")); Serial.println(radio_ok ? F("ok") : F("NOT ANSWERING (wiring? 3.3 V supply?)"));
+    if (radio_paused) Serial.println(F("radio: light packets IGNORED (radio off), type 'radio on' to follow the Pi"));
+#endif
     Serial.print(F("boards: A=")); printMask(state[0]);
     Serial.print(F(" B=")); printMask(state[1]); Serial.println();
     Serial.print(F("on: ")); printLightsOn();
@@ -179,7 +234,14 @@ void printStatus() {
 }
 
 void printHelp() {
-    Serial.println(F("Commands:  on <1-12>   off <1-12>   all on   all off   test   list   status"));
+    Serial.println(F("Commands:  on <1-N>   off <1-N>   all on   all off   test   groups   list   status"));
+    Serial.println(F("Groups:    reds   blues   yellows   greens   whites   align"));
+#ifndef RUFF_STANDALONE
+    Serial.println(F("Radio:     radio off   radio on"));
+#endif
+#if defined(RUFF_TEST) && !defined(RUFF_STANDALONE)
+    Serial.println(F("Printing:  log   (radio printout on/off)"));
+#endif
 }
 
 void handleCommand() {
@@ -202,6 +264,12 @@ void handleCommand() {
     } else if (cmd.is("test")) {
         testSequence();
 
+    } else if (cmd.is("groups")) {
+        groupTest();
+
+    } else if (const Group* g = findGroup(cmd.line())) {
+        showGroup(*g);
+
     } else if (cmd.is("list")) {
         for (uint8_t n = 1; n <= kNumLights; n++) {
             Serial.print(n); Serial.print(F(": ")); Serial.println(kLights[n - 1].label);
@@ -209,6 +277,20 @@ void handleCommand() {
 
     } else if (cmd.is("status")) {
         printStatus();
+#ifndef RUFF_STANDALONE
+    } else if (cmd.is("radio off")) {
+        radio_paused = true;
+        Serial.println(F("Radio off: the Pi's light packets are ignored, the lights are yours"));
+
+    } else if (cmd.is("radio on")) {
+        radio_paused = false;
+        Serial.println(F("Radio on: following the Pi again"));
+#endif
+#if defined(RUFF_TEST) && !defined(RUFF_STANDALONE)
+    } else if (cmd.is("log")) {
+        log_on = !log_on;
+        Serial.println(log_on ? F("Radio printout on (type 'log' to stop)") : F("Radio printout off"));
+#endif
 
     } else {
         printHelp();
@@ -227,12 +309,16 @@ void setup() {
     boot_id = next_boot_id(EEPROM_BOOT);
     startRadio();
 
-#ifdef RUFF_TEST
-    Serial.println(F("Light tree ready (TEST build)."));
+#if defined(RUFF_STANDALONE)
+    Serial.println(F("Light tree ready (NANO TEST build, radio off)."));
+#elif defined(RUFF_TEST)
+    Serial.println(F("Light tree ready (PI SYSTEM TEST build)."));
 #else
     Serial.println(F("Light tree ready."));
 #endif
+#ifndef RUFF_STANDALONE
     if (!radio_ok) Serial.println(F("radio not answering: check its wiring and 3.3 V supply (retrying)"));
+#endif
     printHelp();
 }
 
@@ -240,11 +326,13 @@ void loop() {
     static uint32_t last_status = 0, last_retry = 0;
     const uint32_t now = millis();
 
+#ifndef RUFF_STANDALONE
     if (!radio_ok && now - last_retry >= 1000) {
         last_retry = now;
         startRadio();
         if (radio_ok) Serial.println(F("radio: ok"));
     }
+#endif
 
     if (radio_ok) {
         receive();
@@ -256,9 +344,9 @@ void loop() {
 
     if (cmd.poll()) handleCommand();
 
-#ifdef RUFF_TEST
+#if defined(RUFF_TEST) && !defined(RUFF_STANDALONE)
     static uint32_t last_stats = 0;
-    if (now - last_stats >= 2000) {
+    if (log_on && now - last_stats >= 2000) {
         last_stats = now;
         Serial.print(F("--- radio ")); Serial.print(radio_ok ? F("ok") : F("DOWN"));
         Serial.print(F(" | packets in ")); Serial.print(packets);

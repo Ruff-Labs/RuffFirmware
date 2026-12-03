@@ -10,8 +10,9 @@ environment in `platformio.ini`, and each environment builds only its own folder
 | `tree_node`    | Nano driving the light tree         | `src/tree_node/`    |
 | `radio_test`   | Two Nanos, for a range test         | `src/radio_test/`   |
 
-`sensor_node_test`, `base_station_test` and `tree_node_test` build the same sketches with extra
-printouts for the bench (see [Test builds](#test-builds)). Flash the regular build again before a race.
+The sensor and tree nodes also have a Nano test build (`_test`, radio off) and a Pi full-system
+test build (`_system`), and the base station has `base_station_test` (see [Test builds](#test-builds)).
+Flash the regular build again before a race.
 
 ## One-time setup
 
@@ -40,8 +41,8 @@ pio run -e sensor_node -t upload
 pio device monitor        # optional: `status` and `help` commands
 ```
 
-To see every sensor edge the moment it happens (no base station needed), flash
-`sensor_node_test` instead.
+To see every sensor edge the moment it happens with nothing else powered, flash
+`sensor_node_test` instead (radio off).
 
 Wiring:
 
@@ -125,11 +126,16 @@ it to `false`. If a light is in the wrong place, change its board or bit in
 
 ## Test builds
 
-| Build | Typed commands (any build) | Test build adds |
-|---|---|---|
-| `tree_node_test` | `on/off <1-12>`, `all on/off`, `test`, `list`, `status` | every light packet received, plus radio stats every 2 s |
-| `sensor_node_test` | `status`, `help` | every sensor edge the moment it happens, plus radio stats |
-| `base_station_test` | none (its USB carries binary frames) | readable text and the commands `lights <a> <b>`, `ping`, `status`, so a laptop stands in for the BeaglePlay |
+| Node | Regular (race) | Nano test: radio off | Pi full-system test: radio on |
+|---|---|---|---|
+| Sensors | `sensor_node` | `sensor_node_test`: prints every sensor edge the moment it happens, with nothing else powered | `sensor_node_system`: sends to the Pi like a race and prints every edge; type `log` to turn the radio stats (every 2 s) on or off (they start off). Run `radio_monitor` (or the firmware) on the Pi |
+| Tree | `tree_node` | `tree_node_test`: only your typed commands switch the lights, so the Pi can't undo them | `tree_node_system`: the Pi switches the lights. Radio printing starts off so you can type: `log` turns on every light packet plus radio stats every 2 s, and `radio off` makes it ignore the Pi so you can switch lights by hand (`radio on` to follow the Pi again). Run `tree_test` (or the firmware) on the Pi |
+
+Typed commands, every build: tree `on/off <n>`, `all on/off`, `test`, `groups`, `reds`, `blues`,
+`yellows`, `greens`, `whites`, `align`, `list`, `status`; sensors `status`, `help`.
+
+`base_station_test`: readable text instead of binary frames, with the commands `lights <a> <b>`,
+`ping`, `status`, so a laptop stands in for the Pi.
 
 Testing the tree with only a laptop: flash `base_station_test` on the base and keep it on USB,
 power the tree node, then type `lights 63 0` (all of board A on) and `lights 0 0`. A mask is

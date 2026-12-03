@@ -4,9 +4,9 @@ import QtQuick
 // Design tokens. Replace these values with the ones from your Figma file
 // (colors, text styles, spacing) so every screen picks them up automatically.
 QtObject {
-    // Screen size of the board's display
-    readonly property int screenWidth: 800
-    readonly property int screenHeight: 480
+    // Screen size of the board's display (7" 1024x600; on the board the window is always full screen)
+    readonly property int screenWidth: 1024
+    readonly property int screenHeight: 600
 
     // Colors
     readonly property color background:   "#0F1115"

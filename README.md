@@ -187,14 +187,19 @@ pio run -e base_station -t upload    # the Nano that plugs into the BeaglePlay
 pio device monitor                   # typed commands (sensor/tree node): status, help, ...
 ```
 
-**Test builds.** Each node also has a `_test` build of the same sketch that prints what it's doing.
-Flash it for the bench, then flash the regular one again:
+**Test builds.** The sensor and tree nodes each have three builds of the same sketch. Flash a
+test build for the bench, then flash the regular one again:
 
-| Build | Always (regular build too) | Test build adds |
-|---|---|---|
-| `tree_node_test` | `on <1-12>`, `off <1-12>`, `all on`, `all off`, `test`, `list`, `status` | every light packet received; radio stats every 2 s |
-| `sensor_node_test` | `status`, `help` | every sensor edge the moment it happens (no base needed); radio stats |
-| `base_station_test` | nothing: its USB carries binary frames to the BeaglePlay | readable text, and commands `lights <a> <b>`, `ping`, `status`, so a laptop stands in for the BeaglePlay |
+| Node | Regular (race) | Nano test: radio off | Pi full-system test: radio on |
+|---|---|---|---|
+| Sensors | `sensor_node` | `sensor_node_test`: prints every sensor edge the moment it happens, with nothing else powered | `sensor_node_system`: sends to the Pi like a race and prints every edge plus radio stats every 2 s. Run `radio_monitor` (or the firmware) on the Pi |
+| Tree | `tree_node` | `tree_node_test`: only your typed commands switch the lights, so the Pi can't undo them | `tree_node_system`: the Pi switches the lights and the Nano prints every light packet plus radio stats every 2 s. Run `tree_test` (or the firmware) on the Pi |
+
+Typed commands, every build: tree `on/off <n>`, `all on/off`, `test`, `groups`, `reds`, `blues`,
+`yellows`, `greens`, `whites`, `align`, `list`, `status`; sensors `status`, `help`.
+
+`base_station_test`: readable text instead of binary frames, with the commands `lights <a> <b>`,
+`ping`, `status`, so a laptop stands in for the Pi.
 
 Testing the radio with only a laptop: flash `base_station_test` on the base and keep it on USB,
 power the tree node, then type `lights 63 0` (all of board A on) and `lights 0 0`. A mask is
