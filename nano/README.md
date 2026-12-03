@@ -1,13 +1,12 @@
 # Nano Every firmware
 
-One PlatformIO project for every Arduino Nano in the system. All of them are Nano Everys except
-the base station, which is a regular Nano (ATmega328P). Each board has its own
+One PlatformIO project for every Arduino Nano in the system. All of them are Nano Everys. Each board has its own
 environment in `platformio.ini`, and each environment builds only its own folder under `src/`.
 
 | Environment    | Board                               | Source              |
 |----------------|-------------------------------------|---------------------|
 | `sensor_node`  | Nano in the sensor unit             | `src/sensor_node/`  |
-| `base_station` | Regular Nano on USB to the BeaglePlay | `src/base_station/` |
+| `base_station` | Nano on USB to the BeaglePlay         | `src/base_station/` |
 | `tree_node`    | Nano driving the light tree         | `src/tree_node/`    |
 | `radio_test`   | Two Nanos, for a range test         | `src/radio_test/`   |
 
@@ -64,25 +63,19 @@ sensors you have.
 
 ## Base station
 
-A **regular Nano** (ATmega328P), not an Every. It stays on USB to the BeaglePlay and relays
-radio packets to it. Flash it from a laptop, then move it to the BeaglePlay.
+A Nano Every. It stays on USB to the BeaglePlay and relays radio packets to it. Flash it from a
+laptop, then move it to the BeaglePlay.
 
 ```sh
 pio run -e base_station -t upload
 ```
 
-- **If the upload fails with `not in sync`:** the board has the old bootloader, which most clones
-  have. In `platformio.ini`, under `[env:base_station]`, change `board = nanoatmega328new` to
-  `board = nanoatmega328`, then upload again.
-- **Clone driver:** clones use a CH340 USB chip. Recent macOS, Windows and Linux include its
-  driver. If the board doesn't appear in `pio device list`, install the CH340 driver.
-- **Wiring:** radio only (D9 CE, D10 CSN, D11-13 SPI). IRQ is not used. Power the radio from its
-  own 3.3 V regulator: the regular Nano's 3V3 pin can supply even less current than the Every's.
-- **On the BeaglePlay** it appears as `/dev/ttyUSB0`, and as `/dev/ruff-radio` once
-  `scripts/setup.sh` has installed its udev rule. The rule covers FTDI (genuine Nano) and CH340
-  (clone) boards.
-- **Restarts:** a regular Nano restarts every time the port is opened, so it restarts when the
-  BeaglePlay firmware starts. That is normal: it says hello again with a new boot ID.
+- **Wiring:** the same as the tree node: D9 CE, D10 CSN, D11-13 SPI. The base station doesn't use
+  IRQ, so a wire from IRQ to D2 is harmless. Power the radio from its own 3.3 V regulator.
+- **On the BeaglePlay** it appears as `/dev/ttyACM0`, and as `/dev/ruff-radio` once
+  `scripts/setup.sh` has installed its udev rule.
+- **Restarts:** if the board restarts when the BeaglePlay firmware opens the port, that is
+  normal: it says hello again with a new boot ID.
 - It sends binary frames, so the serial monitor shows unreadable output. That is expected.
 
 ## Light tree node

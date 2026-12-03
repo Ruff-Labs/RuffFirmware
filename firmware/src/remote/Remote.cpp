@@ -9,7 +9,7 @@ using namespace std::chrono_literals;
 
 // ---------- settings ----------
 // Which GPIO lines the receiver is on, from /etc/ruff/firmware.env (no rebuild needed):
-//   RUFF_REMOTE_CHIP=gpiochip2              (run `gpioinfo` on the board to find chip + line numbers)
+//   RUFF_REMOTE_CHIP=gpiochip2              (gpiochip0 on a Pi 5; run `gpioinfo` to find chip + lines)
 //   RUFF_REMOTE_LINES=5,6,7,8,9             ready,start,stop,reset,abort, in that order
 //   RUFF_REMOTE_ACTIVE_LOW=0                1 if the receiver pulls a line low for "pressed"
 // Unset: no RF remote, the GUI's buttons still work. If the receiver outputs 5 V, level-shift

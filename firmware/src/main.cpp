@@ -10,6 +10,7 @@
 #include <cstring>
 #include <exception>
 #include <memory>
+#include <string>
 
 // set by SIGTERM (systemctl stop/restart) or Ctrl+C; run_race() checks it every tick
 static std::atomic<bool> g_stop{ false };
@@ -23,8 +24,11 @@ static const char* env_or(const char* name, const char* fallback) {
 // RUFF_SENSORS in /etc/ruff/firmware.env: "radio" (default) or "gpio" (SensorEvents.hpp)
 static std::unique_ptr<Sensors> make_sensors(const std::shared_ptr<SerialLink>& link) {
     if (std::strcmp(env_or("RUFF_SENSORS", "radio"), "gpio") == 0) {
-        std::printf("sensors: wired to the BeaglePlay's GPIO\n");
-        return std::make_unique<GpioSensors>();
+        // gpiochip2 on the BeaglePlay, gpiochip0 on the Raspberry Pi 5 (setup.sh fills it in)
+        const char* chip = env_or("RUFF_GPIO_CHIP", "gpiochip2");
+        const std::string path = std::strncmp(chip, "/dev/", 5) == 0 ? chip : std::string("/dev/") + chip;
+        std::printf("sensors: wired to GPIO on %s\n", path.c_str());
+        return std::make_unique<GpioSensors>(path);
     }
     const double offset = std::atof(env_or("RUFF_RADIO_OFFSET_US", "0"));
     std::printf("sensors: radio (time offset %+.0f us)\n", offset);

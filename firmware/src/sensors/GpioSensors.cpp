@@ -2,7 +2,8 @@
 #include <chrono>
 #include <cstdio>
 
-// GPIO offsets per lane, indexed by Signal: { BACK, FORWARD, ALIGN }. Run gpioinfo on the board,
+// GPIO offsets per lane, indexed by Signal: { BACK, FORWARD, ALIGN }, on RUFF_GPIO_CHIP (Pi 5: the
+// BCM GPIO number). Run gpioinfo on the board,
 // e.g.  line 26: "P8_14" unused input active-high
 // TODO: real offsets. No glitch filter: if the signals bounce, ignore a rise within ~50 ms of the
 //       last fall on the same pin.

@@ -90,10 +90,26 @@ If the window never appears, run it from the prompt and read the QML error it pr
 
 ---
 
-## Running on the board (BeaglePlay)
+## Running on the board (BeaglePlay or Raspberry Pi 5)
 
 Requires **Debian 13 (trixie) or newer** on the board. The code uses the libgpiod v2 C++ API and
-Qt ≥ 6.5, and older Debian images don't have them.
+Qt ≥ 6.5, and older Debian images don't have them. `setup.sh` stops early if the OS is too old.
+
+### Raspberry Pi 5 instead of the BeaglePlay
+
+The same scripts work on a Pi 5. The differences:
+
+- **OS:** flash **Raspberry Pi OS Lite (64-bit), trixie** with Raspberry Pi Imager, and set the
+  username, Wi-Fi and SSH there. Use Lite: a desktop takes the screen and the GUI can't draw.
+  `ssh <your-user>@<board-ip>` instead of `debian@`; the services run as whoever runs `setup.sh`.
+- **GPIO:** the 40-pin header is `gpiochip0`, and line numbers are BCM GPIO numbers (GPIO17 =
+  line 17, check with `gpioinfo`). `setup.sh` fills in `gpiochip0` on a Pi 5.
+- **HAT+:** a HAT+ uses GPIO0/1 (ID EEPROM) and whatever pins its own job needs. Check its pinout
+  before picking `RUFF_REMOTE_LINES`. The remote receiver must be 3.3 V, same as on the BeaglePlay.
+- **Screen:** the Pi 5 has two display cards; `install-services.sh` finds the one with the screen
+  and writes `/etc/ruff/gui.env`. Plug the screen in before running `setup.sh`, or re-run
+  `./scripts/update.sh` after plugging it in.
+- **Power:** use the official 27 W (5 V 5 A) supply. With a weaker one the Pi limits USB current.
 
 > Clone the repo anywhere (e.g. `~/RuffFirmware`). `setup.sh` and `update.sh` point the systemd
 > services at wherever it is. If you move the clone, re-run `./scripts/update.sh` from the new spot.

@@ -11,7 +11,7 @@ Status: written 2026-12-01, **not yet tested on hardware**.
 |---|---|---|---|---|
 | Sensor node | Nano Every + nRF24 | battery | base station (radio) | Timestamps every sensor change and sends it |
 | Tree node | Nano Every + nRF24 | own supply | base station (radio) | Switches the lights it's told to; reports what it's showing |
-| Base station | regular Nano (ATmega328P) + nRF24 | USB from the BeaglePlay | BeaglePlay (USB serial) and both nodes (radio) | Relay: passes packets both ways and times them |
+| Base station | Nano Every + nRF24 | USB from the BeaglePlay | BeaglePlay (USB serial) and both nodes (radio) | Relay: passes packets both ways and times them |
 
 The nodes don't know anything about races. **All race logic is on the BeaglePlay.**
 

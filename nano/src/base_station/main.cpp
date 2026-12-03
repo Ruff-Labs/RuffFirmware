@@ -1,9 +1,9 @@
-// Base station: the regular Nano on USB to the BeaglePlay (/dev/ruff-radio with the udev rule
+// Base station: the Nano Every on USB to the BeaglePlay (/dev/ruff-radio with the udev rule
 // from scripts/setup.sh). It relays every radio packet to the BeaglePlay, pings the sensor node
 // 10 times a second so the BeaglePlay can work out the node's clock, and passes the BeaglePlay's
 // light changes on to the tree node. All the clock maths is on the BeaglePlay (ClockFit.hpp).
 //
-// Wiring: D9 CE, D10 CSN, D11-13 SPI (rf24_setup.h). The IRQ pin isn't needed here.
+// Wiring: D9 CE, D10 CSN, D11-13 SPI (rf24_setup.h), the same as the tree node. IRQ isn't used.
 //
 // Regular build (pio run -e base_station): everything over USB is a binary frame
 // (radio_frame.h) both ways, so the serial monitor shows noise and typing into it does nothing.
