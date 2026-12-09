@@ -106,6 +106,27 @@ The same scripts work on a Pi 5. The differences:
   line 17, check with `gpioinfo`). `setup.sh` fills in `gpiochip0` on a Pi 5.
 - **HAT+:** a HAT+ uses GPIO0/1 (ID EEPROM) and whatever pins its own job needs. Check its pinout
   before picking `RUFF_REMOTE_LINES`. The remote receiver must be 3.3 V, same as on the BeaglePlay.
+- **Judge remote pins:** for now there's no hardware remote: the GUI's Remote screen does
+  READY/START/STOP/RESET/ABORT. When one is connected, these are the pins to use. `setup.sh` writes
+  them commented out in `/etc/ruff/firmware.env`; uncomment them to turn the remote on:
+
+  | Button | GPIO | Header pin |
+  |---|---|---|
+  | READY | GPIO5 | 29 |
+  | START | GPIO6 | 31 |
+  | STOP | GPIO13 | 33 |
+  | RESET | GPIO19 | 35 |
+  | ABORT | GPIO26 | 37 |
+  | GND | — | 39 |
+
+  **Wired buttons:** connect each button between its pin and GND, with `RUFF_REMOTE_ACTIVE_LOW=1`
+  (the default). The firmware turns on the Pi's internal pull-ups, so no resistors are needed.
+  **RF receiver:** power it from 3.3 V (pin 1) and GND, wire its outputs D0–D4 to the same pins,
+  use momentary (not latching) mode, and set `RUFF_REMOTE_ACTIVE_LOW=0` if its outputs go high
+  when a button is pressed. These pins are clear of the wired-sensor pins (GPIO7–12).
+  Check them against your HAT's pinout. `setup.sh` only writes `firmware.env` if it doesn't exist
+  yet, so on a board that's already set up, add the three `RUFF_REMOTE_*` lines by hand.
+  Then `sudo systemctl restart firmware`.
 - **Screen:** the Pi 5 has two display cards; `install-services.sh` finds the one with the screen
   and writes `/etc/ruff/gui.env`. Plug the screen in before running `setup.sh`, or re-run
   `./scripts/update.sh` after plugging it in.

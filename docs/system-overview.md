@@ -15,7 +15,7 @@ and sensor testing in [sensor-test-plan.md](sensor-test-plan.md).
 | **Base station** | Nano + nRF24, on the BeaglePlay's USB | `nano/src/base_station` | Radio relay between the BeaglePlay and the nodes |
 | **Sensor node** | Nano Every + nRF24, battery | `nano/src/sensor_node` | Timestamps the lane sensors (BACK, FORWARD, ALIGN per lane) |
 | **Tree node** | Nano Every + nRF24 + two 74HC595 boards | `nano/src/tree_node` | Drives the start light tree |
-| **Judge remote** | RF keyfob + receiver on BeaglePlay GPIO | `firmware/src/remote` | READY, START, STOP, RESET, ABORT |
+| **Judge remote** | For now: the GUI's Remote screen. Later: RF keyfob + receiver or wired buttons on the Pi's GPIO, see [Judge remote pins](#judge-remote-pins) | `firmware/src/remote` | READY, START, STOP, RESET, ABORT |
 | **Website** | separate repo (Ruff-Labs org) | — | Shows race results from Supabase |
 
 ## How they connect
@@ -96,8 +96,32 @@ The tree's ack time is also available for a more exact start.
 - Supabase settings
 - `RUFF_SENSORS` and `RUFF_RADIO_DEV`: sensor source and the base station's port
 - `RUFF_RADIO_OFFSET_US`: sensor time calibration
-- `RUFF_REMOTE_CHIP`, `RUFF_REMOTE_LINES` and `RUFF_REMOTE_ACTIVE_LOW`: the remote's receiver
+- `RUFF_REMOTE_CHIP`, `RUFF_REMOTE_LINES` and `RUFF_REMOTE_ACTIVE_LOW`: the remote's pins (below)
 - `GUI_HOST`: also send race status to a laptop GUI
+
+### Judge remote pins
+
+Not connected yet: for now the GUI's Remote screen is the only remote, and the `RUFF_REMOTE_*`
+lines in `firmware.env` stay commented out (the firmware logs "RF remote not set up, GUI remote
+only", which is expected). When hardware is added, uncomment them. On the Raspberry Pi 5
+(`RUFF_REMOTE_CHIP=gpiochip0`, `RUFF_REMOTE_LINES=5,6,13,19,26`):
+
+| Button | Pi GPIO | Header pin | What it does |
+|---|---|---|---|
+| READY | GPIO5 | 29 | Toggles judge ready |
+| START | GPIO6 | 31 | Starts the light sequence (only in Ready) |
+| STOP | GPIO13 | 33 | Stops the race clock (only in Running) |
+| RESET | GPIO19 | 35 | Leaves the Finished screen early |
+| ABORT | GPIO26 | 37 | Resets the heat from any race state |
+| GND | — | 39 | Common ground |
+
+- **Wired buttons:** each button goes between its pin and GND. `RUFF_REMOTE_ACTIVE_LOW=1`
+  turns on the Pi's internal pull-ups, so a press reads as the line going low.
+- **RF receiver:** 3.3 V (pin 1) and GND, outputs D0–D4 to the pins above, momentary mode,
+  and `RUFF_REMOTE_ACTIVE_LOW=0` if its outputs go high on a press. A 5 V receiver needs a level shifter.
+- The pins avoid GPIO0/1 (HAT+ ID EEPROM) and the wired-sensor pins (GPIO7–12). Not yet checked
+  against the HAT's own pins.
+- Test with `sudo ./build/firmware/remote_test`, with the firmware service stopped: one line per press.
 
 ## Where the code is
 

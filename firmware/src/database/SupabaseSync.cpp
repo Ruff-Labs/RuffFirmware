@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <curl/curl.h>
 #include <fcntl.h>
 #include <fstream>
@@ -118,6 +119,20 @@ static void json_string_or_null(std::string& out, const std::string& s) {
     else           json_string(out, s);
 }
 
+// The CSV keeps the board's local time with no zone ("2026-11-22 10:00:00"). Postgres would read
+// that as UTC, so add the board's UTC offset ("2026-11-22 10:00:00-0600"), worked out for that
+// date (DST). Rows resent from an old CSV get the offset too. Anything unparseable goes as is.
+std::string with_utc_offset(const std::string& local) {
+    std::tm tm{};
+    const char* end = strptime(local.c_str(), "%Y-%m-%d %H:%M:%S", &tm);
+    if (!end || *end != '\0') return local;
+    tm.tm_isdst = -1;                       // let mktime decide DST for that date
+    if (std::mktime(&tm) == -1) return local;
+    char zone[8];
+    if (std::strftime(zone, sizeof zone, "%z", &tm) == 0) return local;
+    return local + zone;
+}
+
 std::string rows_to_json(const std::vector<RaceRow>& rows, const std::string& board_id) {
     std::string body = "[";
     for (size_t i = 0; i < rows.size(); ++i) {
@@ -127,7 +142,7 @@ std::string rows_to_json(const std::vector<RaceRow>& rows, const std::string& bo
         body += ",\"heat\":" + std::to_string(r.heat);
         body += ",\"race\":" + std::to_string(r.race);
         body += ",\"lane\":"; json_string(body, r.lane);
-        body += ",\"start_time\":"; json_string_or_null(body, r.start_time);
+        body += ",\"start_time\":"; json_string_or_null(body, r.start_time.empty() ? r.start_time : with_utc_offset(r.start_time));
         body += ",\"splits_ms\":[";
         for (size_t s = 0; s < r.splits_ms.size(); ++s) {
             char buf[32];
@@ -135,7 +150,7 @@ std::string rows_to_json(const std::vector<RaceRow>& rows, const std::string& bo
             body += buf;
         }
         body += "],\"race_time\":"; json_string_or_null(body, r.race_time);
-        body += ",\"modified_at\":"; json_string_or_null(body, r.modified);
+        body += ",\"modified_at\":"; json_string_or_null(body, r.modified.empty() ? r.modified : with_utc_offset(r.modified));
         body += ",\"operator\":"; json_string_or_null(body, r.user);
         if (r.start_ms) {
             char buf[32];

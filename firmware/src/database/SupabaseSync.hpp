@@ -33,6 +33,10 @@ struct SyncConfig {
 // Public so tests/ can check it without a network.
 std::string rows_to_json(const std::vector<RaceRow>& rows, const std::string& board_id);
 
+// "2026-11-22 10:00:00" (board local time, as in the CSV) -> "2026-11-22 10:00:00-0600".
+// Unparseable input comes back unchanged.
+std::string with_utc_offset(const std::string& local);
+
 class SupabaseSync {
 public:
     ~SupabaseSync() { stop(); }   // a still-running std::thread would abort the program

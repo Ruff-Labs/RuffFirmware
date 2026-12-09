@@ -54,12 +54,14 @@ RUFF_GPIO_CHIP=$GPIO_CHIP
 RUFF_RADIO_DEV=/dev/ruff-radio
 # Microseconds added to every radio sensor time, from the accuracy test in the README
 RUFF_RADIO_OFFSET_US=0
-# Judge remote's RF receiver: GPIO chip and lines from \`gpioinfo\` (ready,start,stop,reset,abort).
-# Unset = no RF remote (the GUI's Remote screen still works). 1 = receiver pulls lines low when pressed.
-# On a Pi 5, keep off GPIO0/1 (a HAT+'s ID EEPROM) and any pins your HAT uses.
+# Judge remote: GPIO chip and lines from \`gpioinfo\` (ready,start,stop,reset,abort).
+# Off for now: the GUI's Remote screen is the remote. To turn on the hardware remote, uncomment
+# these three lines. Pi 5: GPIO5,6,13,19,26 = header pins 29,31,33,35,37, GND on pin 39.
+# ACTIVE_LOW: 1 = pressed pulls the line to GND (wired buttons), 0 = pressed drives it to 3.3 V
+# (most RF receivers). On a Pi 5, keep off GPIO0/1 (a HAT+'s ID EEPROM) and any pins your HAT uses.
 #RUFF_REMOTE_CHIP=$GPIO_CHIP
-#RUFF_REMOTE_LINES=0,0,0,0,0
-#RUFF_REMOTE_ACTIVE_LOW=0
+#RUFF_REMOTE_LINES=5,6,13,19,26
+#RUFF_REMOTE_ACTIVE_LOW=1
 ENV
     sudo chmod 600 /etc/ruff/firmware.env
     echo "Edit /etc/ruff/firmware.env to enable Supabase upload"

@@ -3,7 +3,8 @@
 The board writes every race to `data/UFLI_races.csv` first (the backup), then uploads the
 same rows to Supabase from `firmware/src/database/SupabaseSync.cpp`.
 
-The real migration lives in the website repo (Ruff-Labs org). This file is a copy so firmware
+The real migration lives in the website repo (Ruff-Labs org), at
+`ruffcloud-app/supabase/migrations/20261203000000_race_results.sql`. This file is a copy so firmware
 work doesn't need that repo. **If you change one, change the other.**
 
 Setting up a project and the board from scratch: [supabase-setup.md](supabase-setup.md).
@@ -59,7 +60,9 @@ early (`Dog3;Dog7`, blank if none); `Winner` is `1` or `0`.
 - `POST {SUPABASE_URL}/rest/v1/race_results?on_conflict=board_id,race,lane`
 - Headers: `apikey`, `Authorization: Bearer <key>`, `Content-Type: application/json`,
   `Prefer: resolution=ignore-duplicates,return=minimal`
-- Body: JSON array, one object per CSV row, keys = column names above.
+- Body: JSON array, one object per CSV row, keys = column names above. `start_time` and
+  `modified_at` get the board's UTC offset added (`2026-11-22 10:00:00-0600`); the CSV keeps
+  plain local time.
 - Resending a race is safe: the unique key + `ignore-duplicates` skips rows that already exist
   (`ON CONFLICT DO NOTHING`, so the anon role only needs INSERT).
 - Progress is kept in `data/last_synced_race`. On boot the board re-sends every CSV row after it.

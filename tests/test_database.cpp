@@ -155,6 +155,21 @@ TEST(supabase_json_has_every_column) {
     CHECK(j.find("\"start_ms\":null") != std::string::npos);
 }
 
+TEST(supabase_times_carry_the_board_utc_offset) {
+    const char* old_tz = std::getenv("TZ");
+    const std::string saved = old_tz ? old_tz : "";
+    ::setenv("TZ", "America/Chicago", 1); ::tzset();
+    CHECK(with_utc_offset("2026-11-22 10:00:00") == "2026-11-22 10:00:00-0600");   // CST
+    CHECK(with_utc_offset("2026-07-04 10:00:00") == "2026-07-04 10:00:00-0500");   // CDT
+    CHECK(with_utc_offset("not a time") == "not a time");
+    RaceRow r; r.lane = "Left"; r.start_time = "2026-11-22 10:00:00"; r.modified = "2026-11-22 10:01:00";
+    const std::string j = rows_to_json({ r }, "bench");
+    CHECK(j.find("\"start_time\":\"2026-11-22 10:00:00-0600\"") != std::string::npos);
+    CHECK(j.find("\"modified_at\":\"2026-11-22 10:01:00-0600\"") != std::string::npos);
+    if (old_tz) ::setenv("TZ", saved.c_str(), 1); else ::unsetenv("TZ");
+    ::tzset();
+}
+
 TEST(supabase_disabled_without_env) {
     ::unsetenv("SUPABASE_URL");
     SyncConfig c = SyncConfig::from_env();
